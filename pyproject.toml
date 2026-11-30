@@ -33,3 +33,6 @@ pegate = ["static/*"]
 testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = "-q -p no:cacheprovider"  # OneDrive ACLs block .pytest_cache
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
