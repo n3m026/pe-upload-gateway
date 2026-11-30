@@ -95,7 +95,7 @@ def test_healthz_is_public_and_reports_pinned_hashes(make_client):
 @pytest.mark.parametrize("headers", [{}, {"X-API-Key": ""}, {"X-API-Key": KEY[:-1] + "x"}, {"X-API-Key": KEY + "x"}])
 def test_bad_or_missing_key_401(make_client, headers):
     c = make_client()
-    for path in ("/scans", "/scans/1"):
+    for path in ("/api/scans", "/api/scans/1", "/api/stats"):
         assert c.get(path, headers=headers).status_code == 401
     r = post(c, build_pe(), headers=headers)
     assert r.status_code == 401 and r.json() == {"detail": "invalid or missing API key"}
@@ -110,7 +110,7 @@ def test_compare_digest_used(monkeypatch, make_client):
     calls = []
     real = gateway.secrets.compare_digest
     monkeypatch.setattr(gateway.secrets, "compare_digest", lambda a, b: calls.append(1) or real(a, b))
-    make_client().get("/scans", headers=H)
+    make_client().get("/api/scans", headers=H)
     assert len(calls) == 2  # checked against every configured key, no early exit
 
 
@@ -162,14 +162,14 @@ def test_empty_body_400(make_client):
 
 def test_rate_limit_429_with_retry_after(make_client):
     c = make_client(rate_per_minute=3)
-    codes = [c.get("/scans", headers=H).status_code for _ in range(4)]
+    codes = [c.get("/api/scans", headers=H).status_code for _ in range(4)]
     assert codes == [200, 200, 200, 429]
-    assert int(c.get("/scans", headers=H).headers["Retry-After"]) >= 1
+    assert int(c.get("/api/scans", headers=H).headers["Retry-After"]) >= 1
 
 
 def test_rate_limit_applies_before_auth(make_client):
     c = make_client(rate_per_minute=2)
-    codes = [c.get("/scans", headers={"X-API-Key": "guess" * 6}).status_code for _ in range(3)]
+    codes = [c.get("/api/scans", headers={"X-API-Key": "guess" * 6}).status_code for _ in range(3)]
     assert codes == [401, 401, 429]  # key guessing is throttled too
 
 
@@ -225,7 +225,7 @@ def test_non_pe_rejected_415_and_recorded(make_client, tmp_path):
     r = post(c, b"%PDF-1.7 not a binary")
     assert r.status_code == 415
     assert (r.json()["verdict"], r.json()["reason"], r.json()["stored"]) == ("REJECTED", "not_pe", False)
-    assert c.get(f"/scans/{r.json()['id']}", headers=H).json()["verdict"] == "REJECTED"
+    assert c.get(f"/api/scans/{r.json()['id']}", headers=H).json()["verdict"] == "REJECTED"
     assert not any((tmp_path / "q").iterdir())
 
 
@@ -250,15 +250,15 @@ def test_real_scan_returns_explained_verdict(make_client):
 def test_history_newest_first_and_lookup(make_client):
     c = make_client()
     ids = [post(c, build_pe(), filename=f"f{i}.exe").json()["id"] for i in range(3)]
-    rows = c.get("/scans", headers=H, params={"limit": 2}).json()
+    rows = c.get("/api/scans", headers=H, params={"limit": 2}).json()["items"]
     assert [r["id"] for r in rows] == ids[::-1][:2]
-    assert c.get(f"/scans/{ids[0]}", headers=H).json()["filename"] == "f0.exe"
-    assert c.get("/scans/999999", headers=H).status_code == 404
+    assert c.get(f"/api/scans/{ids[0]}", headers=H).json()["filename"] == "f0.exe"
+    assert c.get("/api/scans/999999", headers=H).status_code == 404
 
 
-@pytest.mark.parametrize("limit", [0, 501, "abc"])
+@pytest.mark.parametrize("limit", [0, 101, "abc"])
 def test_history_limit_validated(make_client, limit):
-    assert make_client().get("/scans", headers=H, params={"limit": limit}).status_code == 422
+    assert make_client().get("/api/scans", headers=H, params={"limit": limit}).status_code == 422
 
 
 def test_filename_is_display_only(make_client, tmp_path):

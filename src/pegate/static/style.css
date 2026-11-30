@@ -1,0 +1,78 @@
+:root {
+  --bg: #0a0a0a;
+  --panel: #121212;
+  --line: #262626;
+  --text: #e5e5e5;
+  --dim: #8a8a8a;
+  --strong: #fafafa;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  --sans: system-ui, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+[hidden] { display: none !important; }
+.mono, td, .num { font-family: var(--mono); }
+.dim { color: var(--dim); }
+.error { color: var(--strong); font-weight: 600; }
+h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+h2 { font-size: 12px; font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+
+header { display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.spacer { flex: 1; }
+
+button, input[type=password], input[type=file]::file-selector-button {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line);
+  padding: 6px 12px; font: inherit; border-radius: 2px; cursor: pointer;
+}
+button:hover:not(:disabled), input[type=file]::file-selector-button:hover { border-color: var(--dim); }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, input:focus-visible, tr:focus-visible { outline: 1px solid var(--strong); outline-offset: 2px; }
+
+#login { display: grid; place-items: center; min-height: 70vh; }
+#login form { display: grid; gap: 10px; width: min(420px, 90vw); }
+#login input { width: 100%; font-family: var(--mono); cursor: text; }
+
+main { padding: 16px 20px 40px; display: grid; gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.tile { background: var(--panel); padding: 12px 14px; display: grid; gap: 4px; }
+.tile .label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.tile .num { font-size: 22px; color: var(--strong); }
+.tile .num.small { font-size: 15px; }
+.tile-strong { background: var(--strong); }
+.tile-strong .label, .tile-strong .num { color: var(--bg); }
+.meta p { margin: 2px 0; font-size: 12px; }
+.upload { display: flex; gap: 12px; align-items: center; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .split { grid-template-columns: 1fr; } }
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { text-align: left; font-weight: 500; color: var(--dim); border-bottom: 1px solid var(--line); padding: 6px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--line); padding: 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr.selected { background: var(--panel); }
+td.num-cell { text-align: right; }
+.pager { display: flex; gap: 8px; margin-top: 10px; }
+
+/* Verdicts are told apart by weight and fill, not hue. */
+.verdict { display: inline-block; padding: 1px 6px; font-size: 11px; letter-spacing: .04em; border: 1px solid transparent; }
+.v-ALLOW { color: var(--dim); }
+.v-MANUAL_REVIEW { border-color: var(--text); color: var(--text); }
+.v-QUARANTINE { background: var(--strong); color: var(--bg); font-weight: 700; }
+.v-REJECTED { border: 1px dashed var(--dim); color: var(--dim); }
+
+.detail { background: var(--panel); border: 1px solid var(--line); padding: 14px; position: sticky; top: 12px; }
+.detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 14px; font-size: 12px; }
+.detail dt { color: var(--dim); }
+.detail dd { margin: 0; font-family: var(--mono); word-break: break-all; }
+.detail h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 14px 0 8px; font-weight: 600; }
+
+/* Diverging SHAP bars: solid = pushes toward malware, outlined = toward benign. */
+.shap { display: grid; gap: 6px; font-size: 12px; }
+.shap-row { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+.shap-name { grid-column: 1 / -1; display: flex; justify-content: space-between; font-family: var(--mono); }
+.shap-left, .shap-right { height: 8px; display: flex; }
+.shap-left { justify-content: flex-end; border-right: 1px solid var(--dim); }
+.bar-benign { height: 100%; border: 1px solid var(--text); }
+.bar-malware { height: 100%; background: var(--strong); }
+.flags { margin: 0; padding-left: 16px; font-size: 12px; font-family: var(--mono); }

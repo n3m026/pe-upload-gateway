@@ -21,10 +21,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "httpx==0.29.0"]
+dev = ["pytest==9.2.0", "httpx==0.29.0", "bandit==1.9.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+pegate = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

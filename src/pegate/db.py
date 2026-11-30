@@ -48,7 +48,8 @@ def init(path: Path) -> None:
 
 def insert(path: Path, row: dict) -> int:
     row = {k: json.dumps(v) if k in JSON_COLUMNS and v is not None else v for k, v in row.items()}
-    cols = ", ".join(row)  # keys are fixed by the gateway code, never user input
+    # Column names come from the gateway's fixed row keys, never user input; values are bound.
+    cols = ", ".join(row)
     marks = ", ".join("?" for _ in row)
     with closing(_connect(path)) as conn, conn:
         return conn.execute(f"INSERT INTO scans ({cols}) VALUES ({marks})", tuple(row.values())).lastrowid  # nosec B608
@@ -63,10 +64,48 @@ def _decode(r: sqlite3.Row) -> dict:
     return d
 
 
-def recent(path: Path, limit: int) -> list[dict]:
+MAX_PAGE = 100
+
+
+def page(path: Path, limit: int, before: int | None = None) -> dict:
+    """Keyset pagination, newest first. `next_before` feeds the following page (None = end)."""
+    limit = max(1, min(limit, MAX_PAGE))
     with closing(_connect(path)) as conn:
-        rows = conn.execute("SELECT * FROM scans ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    return [_decode(r) for r in rows]
+        if before is None:
+            rows = conn.execute("SELECT * FROM scans ORDER BY id DESC LIMIT ?", (limit + 1,)).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM scans WHERE id < ? ORDER BY id DESC LIMIT ?",
+                                (before, limit + 1)).fetchall()
+    items = [_decode(r) for r in rows[:limit]]
+    return {"items": items, "next_before": items[-1]["id"] if len(rows) > limit else None}
+
+
+def stats(path: Path, since_iso: str, latency_window: int = 1000) -> dict:
+    """Aggregates straight from the scans table; nothing is cached or synthesised."""
+    with closing(_connect(path)) as conn:
+        q = conn.execute
+        by_verdict = dict(q("SELECT verdict, COUNT(*) FROM scans GROUP BY verdict").fetchall())
+        recent = dict(q("SELECT verdict, COUNT(*) FROM scans WHERE ts >= ? GROUP BY verdict", (since_iso,)).fetchall())
+        reasons = dict(q("SELECT reason, COUNT(*) FROM scans WHERE reason IS NOT NULL GROUP BY reason").fetchall())
+        drift = q("SELECT COUNT(*) FROM scans WHERE drift_detected = 1").fetchone()[0]
+        first, last = q("SELECT MIN(ts), MAX(ts) FROM scans").fetchone()
+        times = sorted(r[0] for r in q("SELECT total_ms FROM scans WHERE total_ms IS NOT NULL "
+                                       "ORDER BY id DESC LIMIT ?", (latency_window,)).fetchall())
+
+    def pct(p: float) -> float | None:
+        return times[min(len(times) - 1, int(p * len(times)))] if times else None
+
+    return {
+        "total": sum(by_verdict.values()),
+        "by_verdict": by_verdict,
+        "by_verdict_since": recent,
+        "since": since_iso,
+        "parse_error_reasons": reasons,
+        "drift_detected": drift,
+        "first_ts": first,
+        "last_ts": last,
+        "latency_ms": {"p50": pct(0.50), "p95": pct(0.95), "window": len(times)},
+    }
 
 
 def get(path: Path, scan_id: int) -> dict | None:

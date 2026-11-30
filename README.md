@@ -4,8 +4,8 @@ Hardened file-upload security gateway with a static Windows PE malware scanner.
 Uploaded binaries are parsed, never executed.
 
 > Status: v2.0 in progress. Milestones 1 (reproducible ML pipeline), 2 (pefile
-> extractor + SHAP explanations) and 3 (hardened FastAPI gateway) are done.
-> The dashboard and the container arrive in later milestones. This README
+> extractor + SHAP explanations), 3 (hardened FastAPI gateway) and 4 (analyst
+> dashboard) are done. The container and CI arrive in M5. This README
 > only describes what exists today.
 
 ## Reproduce the model benchmark
@@ -41,8 +41,10 @@ curl.exe -X POST "http://127.0.0.1:8000/scan?filename=app.exe" `
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `POST /scan` | key | Raw body = file. Returns the verdict, P(malware), SHAP reasons and drift flags |
-| `GET /scans?limit=` | key | Scan history from SQLite, newest first |
-| `GET /scans/{id}` | key | A single scan |
+| `GET /api/scans?limit=&before=` | key | Scan history from SQLite, newest first, keyset pagination (`limit` <= 100) |
+| `GET /api/scans/{id}` | key | A single scan |
+| `GET /api/stats` | key | Verdict, drift, parser-rejection and latency aggregates, plus the active policy |
+| `GET /` | none | Analyst dashboard. A static page that holds no data; everything it shows comes from the keyed `/api` routes |
 | `GET /healthz` | none | Liveness, plus the pinned model and drift-stats hashes |
 
 **Policy** ([src/pegate/policy.py](src/pegate/policy.py)). Drift can only raise scrutiny, never lower it:
@@ -74,6 +76,25 @@ can move a file from `ALLOW` up to `MANUAL_REVIEW` but never out of `QUARANTINE`
   display label only; control characters are stripped and it is never used as a path. `ALLOW`ed bytes are not
   retained; forwarding them to storage is the caller's job.
 - **Startup integrity.** The model, and drift stats pinned in the manifest, are SHA-256 verified at startup.
+
+## Analyst dashboard (M4)
+
+Open `http://127.0.0.1:8000/` and enter an API key. The key is kept in that tab's `sessionStorage` only.
+The page shows verdict counts, 24 h totals, parser rejections, p50/p95 gateway latency, and the
+paginated policy log. Clicking a scan opens its SHAP top-k reasons as diverging bars (solid = toward
+malware, outlined = toward benign), its drift flags, and the thresholds that were in force when it was
+scanned. You can also upload a file from the page. Every number is read live from SQLite; nothing is
+hardcoded or simulated.
+
+- **No stored XSS.** Untrusted fields (filenames, hashes, reasons) are only ever assigned through
+  `textContent` or `title`. A test rejects `innerHTML`, `insertAdjacentHTML`, `document.write`, `eval`
+  and similar sinks in `app.js`, and a headless-browser check confirmed that an
+  `<img src=x onerror=alert(1)>` filename renders as text.
+- **Headers on every response, including 401 and 404:**
+  `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'`
+  (no inline script or style), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and
+  `Referrer-Policy: no-referrer`. API responses also send `Cache-Control: no-store`.
+- Swagger and ReDoc are disabled, because they load third-party scripts this CSP forbids.
 
 ## Scanning a file (library API, M2)
 

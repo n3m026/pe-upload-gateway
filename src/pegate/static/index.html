@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pe-upload-gateway</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>pe-upload-gateway</h1>
+  <span id="model" class="mono dim"></span>
+  <span class="spacer"></span>
+  <span id="updated" class="dim"></span>
+  <button id="logout" type="button" hidden>Forget key</button>
+</header>
+
+<section id="login" hidden>
+  <form id="login-form">
+    <label for="key">Analyst API key</label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false" required minlength="24">
+    <button type="submit">Unlock</button>
+    <p class="dim">Kept in this tab's sessionStorage only. Cleared when the tab closes.</p>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <section class="tiles" aria-label="Verdict counts">
+    <div class="tile"><span class="label">Scans</span><span id="t-total" class="num"></span></div>
+    <div class="tile"><span class="label">Allow</span><span id="t-ALLOW" class="num"></span></div>
+    <div class="tile"><span class="label">Manual review</span><span id="t-MANUAL_REVIEW" class="num"></span></div>
+    <div class="tile tile-strong"><span class="label">Quarantine</span><span id="t-QUARANTINE" class="num"></span></div>
+    <div class="tile"><span class="label">Rejected</span><span id="t-REJECTED" class="num"></span></div>
+    <div class="tile"><span class="label">Drift flagged</span><span id="t-drift" class="num"></span></div>
+    <div class="tile"><span class="label">Latency p50 / p95</span><span id="t-latency" class="num small"></span></div>
+  </section>
+
+  <section class="meta">
+    <p id="policy" class="dim"></p>
+    <p id="last24" class="dim"></p>
+    <p id="reasons" class="dim"></p>
+  </section>
+
+  <section class="upload">
+    <label for="file">Scan a file</label>
+    <input id="file" type="file">
+    <span id="upload-status" class="dim" role="status"></span>
+  </section>
+
+  <div class="split">
+    <section class="history">
+      <h2>Policy log</h2>
+      <table>
+        <thead><tr><th>#</th><th>Time (UTC)</th><th>File</th><th>SHA-256</th><th>Verdict</th><th>P(mal)</th><th>Drift</th><th>Reason</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="dim" hidden>No scans recorded yet.</p>
+      <div class="pager">
+        <button id="newest" type="button">Newest</button>
+        <button id="older" type="button">Older</button>
+      </div>
+    </section>
+
+    <aside id="detail" class="detail" aria-live="polite">
+      <h2>Scan detail</h2>
+      <p class="dim">Select a row.</p>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

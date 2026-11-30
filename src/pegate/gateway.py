@@ -4,9 +4,11 @@
 
 POST /scan       raw request body = the file (Content-Type: application/octet-stream),
                  optional ?filename=. Returns the verdict JSON.
-GET  /scans      recent scan history (newest first)
-GET  /scans/{id} one scan
-GET  /healthz    liveness + pinned artifact hashes (no auth)
+GET  /api/scans?limit=&before=   scan history, newest first, keyset-paginated (limit <= 100)
+GET  /api/scans/{id}             one scan
+GET  /api/stats                  verdict/drift/latency aggregates from SQLite + active policy
+GET  /                           analyst dashboard (static; data only via the keyed /api routes)
+GET  /healthz                    liveness + pinned artifact hashes (no auth)
 
 Request order on protected routes: rate limit (per client IP, so key guessing is
 throttled too) -> API key -> concurrency slot -> capped streaming read -> scan.
@@ -22,12 +24,13 @@ import re
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from pegate import db, extractor
 from pegate.extractor import PEParseError
@@ -41,6 +44,19 @@ HELD = (QUARANTINE, MANUAL_REVIEW)  # verdicts whose bytes are retained for anal
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
+STATIC_DIR = Path(__file__).parent / "static"
+SECURITY_HEADERS = {
+    # No inline script/style anywhere; the UI only talks to its own origin.
+    "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; "
+                                "connect-src 'self'; img-src 'self'; base-uri 'none'; "
+                                "form-action 'none'; frame-ancestors 'none'"),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -49,7 +65,7 @@ class Settings:
     db_path: Path = Path("var/scans.sqlite3")
     quarantine_dir: Path = Path("var/quarantine")
     max_bytes: int = extractor.MAX_FILE_BYTES
-    rate_per_minute: int = 30
+    rate_per_minute: int = 60
     max_concurrent_scans: int = 4
     policy: Policy = field(default_factory=Policy)
     isolated: bool = True
@@ -70,7 +86,7 @@ class Settings:
             models_dir=Path(env.get("PEGATE_MODELS_DIR", "models")),
             db_path=Path(env.get("PEGATE_DB", "var/scans.sqlite3")),
             quarantine_dir=Path(env.get("PEGATE_QUARANTINE_DIR", "var/quarantine")),
-            rate_per_minute=int(env.get("PEGATE_RATE_PER_MINUTE", "30")),
+            rate_per_minute=int(env.get("PEGATE_RATE_PER_MINUTE", "60")),
             policy=Policy(float(env.get("PEGATE_REVIEW_THRESHOLD", Policy.review_threshold)),
                           float(env.get("PEGATE_QUARANTINE_THRESHOLD", Policy.quarantine_threshold))),
         )
@@ -136,7 +152,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         extractor.shutdown_pool()
 
-    app = FastAPI(title="pe-upload-gateway", version="2.0.0", lifespan=lifespan)
+    # Interactive docs are off: Swagger UI needs third-party scripts the CSP forbids.
+    app = FastAPI(title="pe-upload-gateway", version="2.0.0", lifespan=lifespan,
+                  docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        if request.url.path.startswith("/api/") or request.url.path == "/scan":
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def dashboard():
+        return FileResponse(STATIC_DIR / "index.html")
 
     def rate_limit(request: Request) -> None:
         wait = limiter.acquire(request.client.host if request.client else "unknown")
@@ -203,15 +235,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "base_value": result["base_value"] if result else None}
         return JSONResponse(body, status_code=415 if verdict == REJECTED else 200)
 
-    @app.get("/scans", dependencies=protected)
-    async def scans(limit: int = Query(50, ge=1, le=500)):
-        return await run_in_threadpool(db.recent, settings.db_path, limit)
+    @app.get("/api/scans", dependencies=protected)
+    async def scans(limit: int = Query(25, ge=1, le=db.MAX_PAGE), before: int | None = Query(None, ge=1)):
+        return await run_in_threadpool(db.page, settings.db_path, limit, before)
 
-    @app.get("/scans/{scan_id}", dependencies=protected)
+    @app.get("/api/scans/{scan_id}", dependencies=protected)
     async def scan_by_id(scan_id: int):
         row = await run_in_threadpool(db.get, settings.db_path, scan_id)
         if row is None:
             raise HTTPException(404, "scan not found")
         return row
+
+    @app.get("/api/stats", dependencies=protected)
+    async def stats(request: Request):
+        since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat(timespec="milliseconds")
+        out = await run_in_threadpool(db.stats, settings.db_path, since)
+        m = request.app.state.scanner.manifest
+        out["policy"] = {"review_threshold": settings.policy.review_threshold,
+                         "quarantine_threshold": settings.policy.quarantine_threshold}
+        out["model"] = {"name": m["model_name"], "sha256": m["sha256"],
+                        "drift_stats_sha256": m["drift_stats_sha256"]}
+        out["max_upload_bytes"] = settings.max_bytes
+        return out
 
     return app
