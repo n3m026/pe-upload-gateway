@@ -37,3 +37,19 @@ def test_pinned_hash_overrides_manifest(saved, monkeypatch):
     monkeypatch.setenv("EXPECTED_MODEL_SHA256", "0" * 64)
     with pytest.raises(artifact.ArtifactIntegrityError):
         artifact.load(d)
+
+
+def test_missing_artifacts_fail_closed_with_guidance(tmp_path):
+    with pytest.raises(artifact.ArtifactIntegrityError, match="pegate.ml.train"):
+        artifact.load(tmp_path)
+
+
+def test_gateway_refuses_to_start_without_model(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from pegate.gateway import Settings, create_app
+    app = create_app(Settings(api_keys=("k" * 32,), models_dir=tmp_path / "none",
+                              db_path=tmp_path / "s.db", quarantine_dir=tmp_path / "q"))
+    with pytest.raises(artifact.ArtifactIntegrityError, match="model artifacts missing"):
+        with TestClient(app):
+            pass

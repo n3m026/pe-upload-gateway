@@ -145,9 +145,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        # Verify model + drift stats before touching any state: no verified model, no service.
+        app.state.scanner = Scanner(settings.models_dir, isolated=settings.isolated)  # once per process
         db.init(settings.db_path)
         settings.quarantine_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        app.state.scanner = Scanner(settings.models_dir, isolated=settings.isolated)  # once per process
         app.state.slots = asyncio.Semaphore(settings.max_concurrent_scans)
         yield
         extractor.shutdown_pool()

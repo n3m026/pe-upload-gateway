@@ -43,6 +43,12 @@ def save(model, out_dir: Path, metadata: dict) -> dict:
 
 def load(model_dir: Path, expected_sha256: str | None = None):
     """Verify then load. `expected_sha256` (or env EXPECTED_MODEL_SHA256) overrides the manifest."""
+    missing = [f for f in (MANIFEST_FILE, MODEL_FILE) if not (model_dir / f).is_file()]
+    if missing:
+        raise ArtifactIntegrityError(
+            f"model artifacts missing in {model_dir.resolve()}: {', '.join(missing)}. Build them with "
+            "`python -m pegate.ml.train` then `python -m pegate.ml.calibrate`, and mount the folder "
+            "read-only at /app/models (see README). Refusing to start without a verified model.")
     manifest = json.loads((model_dir / MANIFEST_FILE).read_text())
     expected = expected_sha256 or os.environ.get("EXPECTED_MODEL_SHA256") or manifest["sha256"]
     model_path = model_dir / MODEL_FILE  # fixed name: never trust a path from the manifest
