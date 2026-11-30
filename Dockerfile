@@ -19,7 +19,11 @@ RUN /opt/venv/bin/pip install --no-deps . \
 
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 # libgomp1: OpenMP runtime used by xgboost. pip is removed from the image entirely.
+# `upgrade` applies Debian security fixes released after the pinned base digest
+# (Trivy found fixable HIGH CVEs in libpam/zlib/libzstd otherwise). Trade-off: the
+# image is patched at build time rather than byte-for-byte reproducible.
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends libgomp1 \
  && rm -rf /var/lib/apt/lists/* \
  && python -m pip uninstall -y pip \
