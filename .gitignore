@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Dataset: never committed, fetched + SHA-256 verified by scripts/fetch_dataset.py
+data/raw/*
+!data/raw/.gitkeep
+
+# Trained artifacts: reproducible via `python -m pegate.ml.train`
+models/*
+!models/.gitkeep
+
+# Runtime state
+*.sqlite3
+*.db
+quarantine/
+var/
+
+# OS / editor
+desktop.ini
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
