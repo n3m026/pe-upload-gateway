@@ -1,0 +1,119 @@
+import math
+import random
+import struct
+
+import pytest
+
+from pe_builder import build_pe, crash_target, slow_target
+from pegate import extractor
+from pegate.extractor import PEParseError, extract, extract_isolated
+from pegate.features import FEATURE_COLUMNS
+
+
+def test_all_54_features_in_schema_order():
+    f = extract(build_pe())
+    assert tuple(f) == FEATURE_COLUMNS
+    assert all(isinstance(v, float) and math.isfinite(v) for v in f.values())
+
+
+def test_header_and_section_values():
+    f = extract(build_pe())
+    assert f["Machine"] == 0x14C and f["SizeOfOptionalHeader"] == 224
+    assert f["ImageBase"] == 0x400000 and f["BaseOfData"] == 0x2000
+    assert f["SectionsNb"] == 2
+    assert f["SectionsMaxEntropy"] == pytest.approx(8.0)   # bytes 0..255 uniformly
+    assert f["SectionsMinEntropy"] == pytest.approx(0.0)   # all zeros
+    assert f["SectionsMeanEntropy"] == pytest.approx(4.0)
+    assert (f["SectionsMinRawsize"], f["SectionMaxRawsize"]) == (1024, 2048)
+    assert f["ImportsNb"] == f["ExportNb"] == f["ResourcesNb"] == f["VersionInformationSize"] == 0
+
+
+def test_pe32plus_has_no_base_of_data():
+    f = extract(build_pe(pe32plus=True))
+    assert f["Machine"] == 0x8664 and f["SizeOfOptionalHeader"] == 240
+    assert f["BaseOfData"] == 0 and f["ImageBase"] == 0x140000000
+
+
+def test_imports_counted_with_ordinals():
+    f = extract(build_pe(with_imports=True))
+    assert (f["ImportsNbDLL"], f["ImportsNb"], f["ImportsNbOrdinal"]) == (1, 3, 1)
+
+
+@pytest.mark.parametrize("data,reason", [
+    (b"", "not_pe"),
+    (b"%PDF-1.7\n" + b"\0" * 100, "not_pe"),
+    (b"\x7fELF" + b"\0" * 100, "not_pe"),
+    (b"MZ" + b"\0" * 62, "not_pe"),                        # e_lfanew -> 0, no PE\0\0
+    (b"MZ" + b"\0" * 58 + struct.pack("<I", 0xFFFFFF00), "not_pe"),  # e_lfanew past EOF
+])
+def test_non_pe_rejected(data, reason):
+    with pytest.raises(PEParseError) as e:
+        extract(data)
+    assert e.value.reason == reason
+
+
+def test_oversize_rejected_before_parsing(monkeypatch):
+    monkeypatch.setattr(extractor, "MAX_FILE_BYTES", 100)
+    with pytest.raises(PEParseError, match="too_large"):
+        extract(build_pe())
+
+
+def test_section_count_cap():
+    with pytest.raises(PEParseError) as e:
+        extract(build_pe(number_of_sections=0xFFFF))
+    assert e.value.reason in ("too_many_sections", "malformed")
+
+
+def test_every_truncation_fails_closed():
+    """Cut a valid PE at many offsets: result is features or PEParseError, nothing else."""
+    pe = build_pe(with_imports=True)
+    for cut in range(0, len(pe), 37):
+        try:
+            extract(pe[:cut])
+        except PEParseError:
+            pass
+
+
+def test_random_mutations_fail_closed():
+    rng = random.Random(1337)
+    base = bytearray(build_pe(with_imports=True))
+    for _ in range(300):
+        buf = bytearray(base)
+        for _ in range(rng.randint(1, 20)):
+            buf[rng.randrange(2, len(buf))] = rng.randrange(256)  # keep MZ intact
+        try:
+            extract(bytes(buf))
+        except PEParseError:
+            pass
+
+
+def test_isolated_matches_in_process():
+    pe = build_pe(with_imports=True)
+    assert extract_isolated(pe) == extract(pe)
+
+
+def test_isolated_propagates_parse_reason():
+    with pytest.raises(PEParseError) as e:
+        extract_isolated(build_pe(number_of_sections=0xFFFF))
+    assert e.value.reason in ("too_many_sections", "malformed")
+
+
+def test_isolated_kills_on_timeout():
+    extract_isolated(build_pe())  # warm the pool so the deadline measures the parse, not startup
+    with pytest.raises(PEParseError) as e:
+        extract_isolated(build_pe(), timeout=1.0, target=slow_target)
+    assert e.value.reason == "timeout"
+
+
+def test_isolated_survives_worker_crash():
+    with pytest.raises(PEParseError) as e:
+        extract_isolated(build_pe(), timeout=3, target=crash_target)
+    assert e.value.reason == "timeout"
+    assert extract_isolated(build_pe()) == extract(build_pe())  # pool rebuilt, still serving
+
+
+def test_entropy_matches_pefile_definition():
+    import pefile
+    pe = pefile.PE(data=build_pe(with_imports=True))
+    for sec in pe.sections:
+        assert extractor.entropy(sec.get_data()) == pytest.approx(sec.get_entropy(), abs=1e-9)
