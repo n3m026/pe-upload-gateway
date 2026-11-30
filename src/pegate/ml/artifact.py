@@ -49,4 +49,4 @@ def load(model_dir: Path, expected_sha256: str | None = None):
     actual = sha256_file(model_path)
     if not hmac.compare_digest(actual, expected):
         raise ArtifactIntegrityError(f"{model_path}: sha256 {actual} != expected {expected}")
-    return joblib.load(model_path), manifest  # nosec B301: hash verified above
+    return joblib.load(model_path), manifest  # unpickled only after the hash check above

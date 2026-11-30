@@ -89,5 +89,6 @@ def holdout_split(df: pd.DataFrame, seed: int = 42) -> tuple[np.ndarray, np.ndar
     groups = structural_groups(df)
     outer = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=seed)
     train_idx, test_idx = next(outer.split(df, df[TARGET], groups))
-    assert not set(groups[train_idx]) & set(groups[test_idx]), "group leakage"
+    if set(groups[train_idx]) & set(groups[test_idx]):
+        raise RuntimeError("group leakage between train and test split")
     return train_idx, test_idx

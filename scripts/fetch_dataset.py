@@ -13,7 +13,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import shutil
-import subprocess  # nosec B404: fixed argv, no shell
+# subprocess runs only the kaggle CLI with a fixed argv list and no shell.
+import subprocess  # nosec B404
 import sys
 import tempfile
 import zipfile
