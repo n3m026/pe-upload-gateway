@@ -11,7 +11,8 @@ Defences:
   * section-count cap (Windows loader limit: 96) checked on fast_load headers;
   * resource/import walk caps so crafted directory loops cannot blow up;
   * extract_isolated(): parse in a separate worker process with a hard wall-clock
-    timeout (worker is killed), plus a memory rlimit where the OS supports it.
+    timeout (worker is killed), plus RLIMIT_AS (memory) and RLIMIT_CPU (worker
+    lifetime) on POSIX. On Windows only the wall-clock kill applies.
 """
 
 from __future__ import annotations
@@ -32,6 +33,11 @@ MAX_RESOURCES = 4096
 MAX_IMPORTS = 20000
 DEFAULT_TIMEOUT_S = 5.0
 CHILD_MEMORY_BYTES = 1024 * 1024 * 1024  # RLIMIT_AS for the parser process (POSIX only)
+WORKER_MAX_TASKS = 100
+# RLIMIT_CPU is cumulative per process and workers are reused, so it is a lifetime backstop
+# (every task is already wall-clock bounded): a worker that burns more CPU than
+# WORKER_MAX_TASKS full-timeout parses is killed by the kernel and replaced by the pool.
+WORKER_CPU_SECONDS = int(WORKER_MAX_TASKS * DEFAULT_TIMEOUT_S)
 
 _DIRECTORIES = [pefile.DIRECTORY_ENTRY[d] for d in (
     "IMAGE_DIRECTORY_ENTRY_IMPORT", "IMAGE_DIRECTORY_ENTRY_EXPORT",
@@ -196,6 +202,7 @@ def _init_worker() -> None:
     try:
         import resource  # POSIX only; on Windows only the wall-clock kill applies
         resource.setrlimit(resource.RLIMIT_AS, (CHILD_MEMORY_BYTES, CHILD_MEMORY_BYTES))
+        resource.setrlimit(resource.RLIMIT_CPU, (WORKER_CPU_SECONDS, WORKER_CPU_SECONDS + 5))
     except (ImportError, ValueError, OSError):
         pass
 
@@ -213,7 +220,7 @@ def _get_pool():
     global _pool
     with _pool_lock:
         if _pool is None:
-            _pool = mp.get_context("spawn").Pool(PARSER_WORKERS, initializer=_init_worker, maxtasksperchild=100)
+            _pool = mp.get_context("spawn").Pool(PARSER_WORKERS, initializer=_init_worker, maxtasksperchild=WORKER_MAX_TASKS)
         return _pool
 
 

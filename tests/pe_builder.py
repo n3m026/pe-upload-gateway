@@ -85,3 +85,15 @@ def slow_target(data: bytes):
 
 def crash_target(data: bytes):
     os._exit(3)
+
+
+def worker_limits(data: bytes):
+    """Report the rlimits the parser worker actually runs under (POSIX only)."""
+    import resource
+    return {"as": resource.getrlimit(resource.RLIMIT_AS), "cpu": resource.getrlimit(resource.RLIMIT_CPU)}
+
+
+def allocate_2gib(data: bytes):
+    """Try to allocate past RLIMIT_AS; the worker must turn this into a clean error."""
+    blob = bytearray(2 * 1024 * 1024 * 1024)
+    return len(blob)

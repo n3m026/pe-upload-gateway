@@ -4,7 +4,9 @@ import struct
 
 import pytest
 
-from pe_builder import build_pe, crash_target, slow_target
+import sys
+
+from pe_builder import allocate_2gib, build_pe, crash_target, slow_target, worker_limits
 from pegate import extractor
 from pegate.extractor import PEParseError, extract, extract_isolated
 from pegate.features import FEATURE_COLUMNS
@@ -117,3 +119,21 @@ def test_entropy_matches_pefile_definition():
     pe = pefile.PE(data=build_pe(with_imports=True))
     for sec in pe.sections:
         assert extractor.entropy(sec.get_data()) == pytest.approx(sec.get_entropy(), abs=1e-9)
+
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="rlimits are POSIX-only")
+
+
+@posix_only
+def test_worker_runs_under_memory_and_cpu_rlimits():
+    limits = extract_isolated(build_pe(), target=worker_limits)
+    assert tuple(limits["as"]) == (extractor.CHILD_MEMORY_BYTES, extractor.CHILD_MEMORY_BYTES)
+    assert limits["cpu"][0] == extractor.WORKER_CPU_SECONDS
+
+
+@posix_only
+def test_memory_bomb_contained_by_rlimit_as():
+    with pytest.raises(PEParseError) as e:
+        extract_isolated(build_pe(), timeout=10, target=allocate_2gib)
+    assert e.value.reason == "resource_limit"
+    assert extract_isolated(build_pe()) == extract(build_pe())  # gateway keeps serving
