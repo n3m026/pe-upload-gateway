@@ -1,0 +1,208 @@
+{
+  "model": {
+    "name": "XGBoost",
+    "sha256": "a79fae88ba13cb31d20969e818f077cd814002a10896db5b5524af8e5bf1b2d3"
+  },
+  "drift_stats_sha256": "367fc58e1732a60a4b8a7ef930c95867c4a52fa4ce17af277cfee559eae84dd0",
+  "holdout_rows": 32461,
+  "holdout_drift_rate": {
+    "all": 0.01712824620313607,
+    "malware": 0.022649356488506717,
+    "benign": 0.01043086992091628
+  },
+  "holdout_drift_flags_by_feature": {
+    "Characteristics": 203,
+    "DllCharacteristics": 116,
+    "MinorImageVersion": 103,
+    "MinorLinkerVersion": 101,
+    "MajorLinkerVersion": 39,
+    "SectionAlignment": 30,
+    "MajorImageVersion": 22,
+    "LoaderFlags": 15,
+    "MinorOperatingSystemVersion": 13,
+    "FileAlignment": 11,
+    "MinorSubsystemVersion": 10,
+    "NumberOfRvaAndSizes": 9,
+    "Subsystem": 8,
+    "MajorOperatingSystemVersion": 6,
+    "SizeOfOptionalHeader": 4,
+    "SizeOfHeapCommit": 3,
+    "Machine": 2,
+    "SectionsMeanRawsize": 2,
+    "SectionMaxRawsize": 2,
+    "ResourcesMeanSize": 2,
+    "ResourcesMinSize": 2,
+    "ResourcesMaxSize": 2,
+    "SizeOfHeaders": 1,
+    "ResourcesMeanEntropy": 1,
+    "ResourcesMinEntropy": 1,
+    "SectionsMaxEntropy": 1
+  },
+  "grid": [
+    {
+      "review_threshold": 0.05,
+      "quarantine_threshold": 0.8,
+      "malware_allow": 0.0023042769628505593,
+      "malware_manual_review": 0.023492384645647166,
+      "malware_quarantine": 0.9742033383915023,
+      "benign_allow": 0.904008726479411,
+      "benign_manual_review": 0.08903736023997819,
+      "benign_quarantine": 0.006953913280610854,
+      "review_load": 0.05310988570900465
+    },
+    {
+      "review_threshold": 0.1,
+      "quarantine_threshold": 0.8,
+      "malware_allow": 0.00376552576856067,
+      "malware_manual_review": 0.022031135839937054,
+      "malware_quarantine": 0.9742033383915023,
+      "benign_allow": 0.9271202617943823,
+      "benign_manual_review": 0.06592582492500682,
+      "benign_quarantine": 0.006953913280610854,
+      "review_load": 0.04186562336342072
+    },
+    {
+      "review_threshold": 0.2,
+      "quarantine_threshold": 0.8,
+      "malware_allow": 0.006069802731411229,
+      "malware_manual_review": 0.019726858877086494,
+      "malware_quarantine": 0.9742033383915023,
+      "benign_allow": 0.947095718571039,
+      "benign_manual_review": 0.04595036814835015,
+      "benign_quarantine": 0.006953913280610854,
+      "review_load": 0.031576353162256245
+    },
+    {
+      "review_threshold": 0.3,
+      "quarantine_threshold": 0.8,
+      "malware_allow": 0.008711290957117968,
+      "malware_manual_review": 0.017085370651379755,
+      "malware_quarantine": 0.9742033383915023,
+      "benign_allow": 0.9657076629397328,
+      "benign_manual_review": 0.027338423779656396,
+      "benign_quarantine": 0.006953913280610854,
+      "review_load": 0.02171836973599088
+    },
+    {
+      "review_threshold": 0.5,
+      "quarantine_threshold": 0.8,
+      "malware_allow": 0.012645422357106728,
+      "malware_manual_review": 0.013151239251390997,
+      "malware_quarantine": 0.9742033383915023,
+      "benign_allow": 0.9756613035178621,
+      "benign_manual_review": 0.017384783201527133,
+      "benign_quarantine": 0.006953913280610854,
+      "review_load": 0.01506423092326176
+    },
+    {
+      "review_threshold": 0.05,
+      "quarantine_threshold": 0.9,
+      "malware_allow": 0.0023042769628505593,
+      "malware_manual_review": 0.034002135671331424,
+      "malware_quarantine": 0.963693587365818,
+      "benign_allow": 0.904008726479411,
+      "benign_manual_review": 0.09196891191709844,
+      "benign_quarantine": 0.004022361603490592,
+      "review_load": 0.06019531129663288
+    },
+    {
+      "review_threshold": 0.1,
+      "quarantine_threshold": 0.9,
+      "malware_allow": 0.00376552576856067,
+      "malware_manual_review": 0.03254088686562131,
+      "malware_quarantine": 0.963693587365818,
+      "benign_allow": 0.9271202617943823,
+      "benign_manual_review": 0.06885737660212708,
+      "benign_quarantine": 0.004022361603490592,
+      "review_load": 0.04895104895104895
+    },
+    {
+      "review_threshold": 0.2,
+      "quarantine_threshold": 0.9,
+      "malware_allow": 0.006069802731411229,
+      "malware_manual_review": 0.03023660990277075,
+      "malware_quarantine": 0.963693587365818,
+      "benign_allow": 0.947095718571039,
+      "benign_manual_review": 0.04888191982547041,
+      "benign_quarantine": 0.004022361603490592,
+      "review_load": 0.038661778749884475
+    },
+    {
+      "review_threshold": 0.3,
+      "quarantine_threshold": 0.9,
+      "malware_allow": 0.008711290957117968,
+      "malware_manual_review": 0.027595121677064013,
+      "malware_quarantine": 0.963693587365818,
+      "benign_allow": 0.9657076629397328,
+      "benign_manual_review": 0.030269975456776656,
+      "benign_quarantine": 0.004022361603490592,
+      "review_load": 0.02880379532361911
+    },
+    {
+      "review_threshold": 0.5,
+      "quarantine_threshold": 0.9,
+      "malware_allow": 0.012645422357106728,
+      "malware_manual_review": 0.023660990277075255,
+      "malware_quarantine": 0.963693587365818,
+      "benign_allow": 0.9756613035178621,
+      "benign_manual_review": 0.020316334878647396,
+      "benign_quarantine": 0.004022361603490592,
+      "review_load": 0.02214965651088999
+    },
+    {
+      "review_threshold": 0.05,
+      "quarantine_threshold": 0.95,
+      "malware_allow": 0.0023042769628505593,
+      "malware_manual_review": 0.04923284437700219,
+      "malware_quarantine": 0.9484628786601472,
+      "benign_allow": 0.904008726479411,
+      "benign_manual_review": 0.09312789746386692,
+      "benign_quarantine": 0.002863376056722116,
+      "review_load": 0.06906749638027171
+    },
+    {
+      "review_threshold": 0.1,
+      "quarantine_threshold": 0.95,
+      "malware_allow": 0.00376552576856067,
+      "malware_manual_review": 0.04777159557129208,
+      "malware_quarantine": 0.9484628786601472,
+      "benign_allow": 0.9271202617943823,
+      "benign_manual_review": 0.07001636214889556,
+      "benign_quarantine": 0.002863376056722116,
+      "review_load": 0.05782323403468778
+    },
+    {
+      "review_threshold": 0.2,
+      "quarantine_threshold": 0.95,
+      "malware_allow": 0.006069802731411229,
+      "malware_manual_review": 0.04546731860844152,
+      "malware_quarantine": 0.9484628786601472,
+      "benign_allow": 0.947095718571039,
+      "benign_manual_review": 0.05004090537223889,
+      "benign_quarantine": 0.002863376056722116,
+      "review_load": 0.047533963833523304
+    },
+    {
+      "review_threshold": 0.3,
+      "quarantine_threshold": 0.95,
+      "malware_allow": 0.008711290957117968,
+      "malware_manual_review": 0.042825830382734784,
+      "malware_quarantine": 0.9484628786601472,
+      "benign_allow": 0.9657076629397328,
+      "benign_manual_review": 0.031428961003545135,
+      "benign_quarantine": 0.002863376056722116,
+      "review_load": 0.03767598040725794
+    },
+    {
+      "review_threshold": 0.5,
+      "quarantine_threshold": 0.95,
+      "malware_allow": 0.012645422357106728,
+      "malware_manual_review": 0.038891698982746026,
+      "malware_quarantine": 0.9484628786601472,
+      "benign_allow": 0.9756613035178621,
+      "benign_manual_review": 0.021475320425415872,
+      "benign_quarantine": 0.002863376056722116,
+      "review_load": 0.03102184159452882
+    }
+  ]
+}
