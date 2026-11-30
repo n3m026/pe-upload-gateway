@@ -1,0 +1,33 @@
+# Locked-down local deployment.
+#   cp .env.example .env   # then set PEGATE_API_KEYS
+#   docker compose up -d --build --wait
+# Requires ./models (model.joblib + manifest.json + drift_stats.json), built with
+# `python -m pegate.ml.train` and `python -m pegate.ml.calibrate`. Without it the
+# gateway refuses to start (fail closed).
+services:
+  gateway:
+    build: .
+    image: ${PEGATE_IMAGE:-pe-upload-gateway:local}
+    environment:
+      PEGATE_API_KEYS: ${PEGATE_API_KEYS:?set PEGATE_API_KEYS in .env (see .env.example)}
+      PEGATE_REVIEW_THRESHOLD: ${PEGATE_REVIEW_THRESHOLD:-0.20}
+      PEGATE_QUARANTINE_THRESHOLD: ${PEGATE_QUARANTINE_THRESHOLD:-0.90}
+      PEGATE_RATE_PER_MINUTE: ${PEGATE_RATE_PER_MINUTE:-60}
+    ports:
+      - "127.0.0.1:8000:8000"   # loopback only; put a TLS reverse proxy in front for remote use
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    pids_limit: 256
+    mem_limit: 3g
+    restart: on-failure:3
+    volumes:
+      - ./models:/app/models:ro            # verified at startup (SHA-256), never written
+      - pegate-data:/app/data              # SQLite scan history (only writable path #1)
+      - pegate-quarantine:/app/quarantine  # held uploads, 0400 (only writable path #2)
+
+volumes:
+  pegate-data:
+  pegate-quarantine:
