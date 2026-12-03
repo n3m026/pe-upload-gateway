@@ -14,9 +14,9 @@ from pegate.ml import artifact, drift
 
 class Scanner:
     def __init__(self, models_dir: Path = Path("models"), isolated: bool = True, timeout: float | None = None):
-        pipeline, self.manifest = artifact.load(models_dir)
+        model, self.manifest = artifact.load(models_dir)
         self.drift_stats = drift.load_stats(models_dir, self.manifest)
-        self.explainer = Explainer(pipeline)
+        self.explainer = Explainer(model)
         self.isolated = isolated
         self.timeout = timeout or extractor.DEFAULT_TIMEOUT_S
         if isolated:

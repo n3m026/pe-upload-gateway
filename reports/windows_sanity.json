@@ -88,7 +88,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 65.90520008467138
+      "extract_ms": 61.4647999900626
     },
     {
       "file": "C:\\Windows\\System32\\cmd.exe",
@@ -177,7 +177,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 109.07249990850687
+      "extract_ms": 61.25289999181405
     },
     {
       "file": "C:\\Windows\\System32\\calc.exe",
@@ -266,7 +266,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 103.15040010027587
+      "extract_ms": 47.246200003428385
     },
     {
       "file": "C:\\Windows\\System32\\taskmgr.exe",
@@ -355,7 +355,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 179.99129998497665
+      "extract_ms": 119.31599999661557
     },
     {
       "file": "C:\\Windows\\System32\\kernel32.dll",
@@ -444,7 +444,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 171.43190000206232
+      "extract_ms": 108.26509998878464
     },
     {
       "file": "C:\\Windows\\System32\\ntdll.dll",
@@ -533,7 +533,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 152.96099986881018
+      "extract_ms": 96.5074999985518
     },
     {
       "file": "C:\\Windows\\System32\\user32.dll",
@@ -622,7 +622,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 184.2969001736492
+      "extract_ms": 103.20649998902809
     },
     {
       "file": "C:\\Windows\\System32\\shell32.dll",
@@ -711,7 +711,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 209.86009994521737
+      "extract_ms": 147.52600000065286
     },
     {
       "file": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
@@ -800,7 +800,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 106.0118000023067
+      "extract_ms": 50.287100006244145
     },
     {
       "file": "C:\\Windows\\explorer.exe",
@@ -895,7 +895,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 191.77659996785223
+      "extract_ms": 97.56609999749344
     },
     {
       "file": "C:\\Windows\\regedit.exe",
@@ -984,7 +984,7 @@
         "LoadConfigurationSize": 328.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 122.15359997935593
+      "extract_ms": 55.32320000929758
     },
     {
       "file": "C:\\Windows\\SysWOW64\\notepad.exe",
@@ -1073,7 +1073,7 @@
         "LoadConfigurationSize": 196.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 120.28130004182458
+      "extract_ms": 122.24099999002647
     },
     {
       "file": "C:\\Windows\\SysWOW64\\cmd.exe",
@@ -1162,7 +1162,7 @@
         "LoadConfigurationSize": 196.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 119.39459992572665
+      "extract_ms": 111.22720000275876
     },
     {
       "file": "C:\\Windows\\SysWOW64\\calc.exe",
@@ -1251,7 +1251,7 @@
         "LoadConfigurationSize": 196.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 110.67670001648366
+      "extract_ms": 98.57850000844337
     },
     {
       "file": "C:\\Windows\\SysWOW64\\kernel32.dll",
@@ -1340,7 +1340,7 @@
         "LoadConfigurationSize": 196.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 156.14340011961758
+      "extract_ms": 222.758400006569
     },
     {
       "file": "C:\\Windows\\SysWOW64\\ntdll.dll",
@@ -1429,7 +1429,7 @@
         "LoadConfigurationSize": 196.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 153.199200052768
+      "extract_ms": 167.75520000373945
     },
     {
       "file": "C:\\Windows\\SysWOW64\\user32.dll",
@@ -1518,7 +1518,7 @@
         "LoadConfigurationSize": 196.0,
         "VersionInformationSize": 16.0
       },
-      "extract_ms": 202.16039987280965
+      "extract_ms": 232.019200004288
     }
   ]
 }

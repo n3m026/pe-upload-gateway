@@ -1,4 +1,4 @@
-"""SHAP output contract for M3, on a small XGBoost pipeline trained in-test."""
+"""Explanation contract on a small XGBoost pipeline trained in-test, served pickle-free."""
 
 import json
 import math
@@ -14,16 +14,19 @@ from pe_builder import build_pe
 from pegate.explain import Explainer
 from pegate.extractor import extract
 from pegate.features import FEATURE_COLUMNS
+from pegate.ml import artifact
 
 
 @pytest.fixture(scope="module")
-def explainer():
+def explainer(tmp_path_factory):
     rng = np.random.default_rng(0)
     X = pd.DataFrame(rng.normal(size=(400, len(FEATURE_COLUMNS))), columns=list(FEATURE_COLUMNS))
     y = (X["SectionsMaxEntropy"] + 0.3 * X["ImportsNb"] > 0).astype(int)
     pipe = Pipeline([("scaler", StandardScaler()),
                      ("clf", XGBClassifier(n_estimators=30, max_depth=3, random_state=0))]).fit(X, y)
-    return Explainer(pipe)
+    d = tmp_path_factory.mktemp("m")
+    artifact.save(pipe, d, {"model_name": "t"})
+    return Explainer(artifact.load(d)[0])
 
 
 def test_contract_is_json_serialisable_top_k(explainer):
