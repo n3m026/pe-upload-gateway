@@ -192,3 +192,7 @@ def test_cve_padding_reason_routes_to_quarantine():
     from pegate.policy import QUARANTINE, Policy
     assert Policy().decide_parse_error("cert_padding_cve_2013_3900") == QUARANTINE
 
+
+def test_workers_recycle_well_below_the_cpu_rlimit():
+    """Worst-case CPU of a worker before recycling must stay <= half of RLIMIT_CPU."""
+    assert extractor.WORKER_MAX_TASKS * extractor.DEFAULT_TIMEOUT_S <= extractor.WORKER_CPU_SECONDS / 2

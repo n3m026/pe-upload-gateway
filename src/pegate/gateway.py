@@ -65,7 +65,8 @@ class Settings:
     db_path: Path = Path("var/scans.sqlite3")
     quarantine_dir: Path = Path("var/quarantine")
     max_bytes: int = extractor.MAX_FILE_BYTES
-    rate_per_minute: int = 60
+    rate_per_minute: int = 60       # per client IP, checked before auth
+    key_rate_per_minute: int = 60   # per SHA-256(api key), checked after auth: one key on many IPs
     max_concurrent_scans: int = 4
     policy: Policy = field(default_factory=Policy)
     isolated: bool = True
@@ -87,6 +88,7 @@ class Settings:
             db_path=Path(env.get("PEGATE_DB", "var/scans.sqlite3")),
             quarantine_dir=Path(env.get("PEGATE_QUARANTINE_DIR", "var/quarantine")),
             rate_per_minute=int(env.get("PEGATE_RATE_PER_MINUTE", "60")),
+            key_rate_per_minute=int(env.get("PEGATE_KEY_RATE_PER_MINUTE", "60")),
             policy=Policy(float(env.get("PEGATE_REVIEW_THRESHOLD", Policy.review_threshold)),
                           float(env.get("PEGATE_QUARANTINE_THRESHOLD", Policy.quarantine_threshold))),
         )
@@ -142,6 +144,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     key_digests = [_digest(k) for k in settings.api_keys]
     limiter = TokenBucket(settings.rate_per_minute)
+    key_limiter = TokenBucket(settings.key_rate_per_minute)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -171,10 +174,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def dashboard():
         return FileResponse(STATIC_DIR / "index.html")
 
-    def rate_limit(request: Request) -> None:
-        wait = limiter.acquire(request.client.host if request.client else "unknown")
+    def throttle(bucket: TokenBucket, key: str) -> None:
+        wait = bucket.acquire(key)
         if wait:
             raise HTTPException(429, "rate limit exceeded", headers={"Retry-After": str(int(wait) + 1)})
+
+    def rate_limit(request: Request) -> None:
+        throttle(limiter, request.client.host if request.client else "unknown")
 
     def require_key(request: Request) -> None:
         supplied = _digest(request.headers.get("x-api-key", ""))
@@ -184,6 +190,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ok |= secrets.compare_digest(supplied, d)
         if not ok:
             raise HTTPException(401, "invalid or missing API key")
+        throttle(key_limiter, supplied.hex())  # bucket per SHA-256(key); the raw key is never stored
 
     protected = [Depends(rate_limit), Depends(require_key)]
 

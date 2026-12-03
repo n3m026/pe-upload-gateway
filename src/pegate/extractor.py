@@ -33,11 +33,12 @@ MAX_RESOURCES = 4096
 MAX_IMPORTS = 20000
 DEFAULT_TIMEOUT_S = 5.0
 CHILD_MEMORY_BYTES = 1024 * 1024 * 1024  # RLIMIT_AS for the parser process (POSIX only)
-WORKER_MAX_TASKS = 100
 # RLIMIT_CPU is cumulative per process and workers are reused, so it is a lifetime backstop
-# (every task is already wall-clock bounded): a worker that burns more CPU than
-# WORKER_MAX_TASKS full-timeout parses is killed by the kernel and replaced by the pool.
-WORKER_CPU_SECONDS = int(WORKER_MAX_TASKS * DEFAULT_TIMEOUT_S)
+# (every task is already wall-clock bounded). Workers are recycled after WORKER_MAX_TASKS
+# tasks, i.e. at <= 50 x 5 s = 250 s worst-case CPU (single-threaded parse), half the 500 s
+# ceiling: a healthy worker is retired before SIGXCPU could kill it mid-scan.
+WORKER_MAX_TASKS = 50
+WORKER_CPU_SECONDS = 500
 
 MAX_CERTIFICATES = 16
 WIN_CERT_TYPE_PKCS_SIGNED_DATA = 0x0002

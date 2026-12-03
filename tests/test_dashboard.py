@@ -19,7 +19,8 @@ XSS = '<img src=x onerror=alert(1)>"\'</script>'
 @pytest.fixture
 def client(tiny_models_dir, tmp_path):
     s = Settings(api_keys=(KEY,), models_dir=tiny_models_dir, db_path=tmp_path / "s.sqlite3",
-                 quarantine_dir=tmp_path / "q", rate_per_minute=10_000, isolated=False)
+                 quarantine_dir=tmp_path / "q", rate_per_minute=10_000, key_rate_per_minute=10_000,
+                 isolated=False)
     with TestClient(create_app(s)) as c:
         yield c
 

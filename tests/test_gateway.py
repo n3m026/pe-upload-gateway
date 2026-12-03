@@ -29,7 +29,7 @@ def make_client(tiny_models_dir, tmp_path):
         s = Settings(**{
             "api_keys": (KEY, OTHER_KEY), "models_dir": tiny_models_dir,
             "db_path": tmp_path / "scans.sqlite3", "quarantine_dir": tmp_path / "q",
-            "rate_per_minute": 1000, "isolated": False, **overrides,
+            "rate_per_minute": 1000, "key_rate_per_minute": 1000, "isolated": False, **overrides,
         })
         c = TestClient(create_app(s))
         c.__enter__()
@@ -171,6 +171,22 @@ def test_rate_limit_applies_before_auth(make_client):
     c = make_client(rate_per_minute=2)
     codes = [c.get("/api/scans", headers={"X-API-Key": "guess" * 6}).status_code for _ in range(3)]
     assert codes == [401, 401, 429]  # key guessing is throttled too
+
+
+def test_per_key_bucket_limits_a_key_regardless_of_ip(make_client):
+    """IP bucket is wide open; the key's own bucket (SHA-256 of the key) still throttles it,
+    so spreading one key over many IPs does not multiply its budget."""
+    c = make_client(rate_per_minute=1000, key_rate_per_minute=3)
+    codes = [c.get("/api/scans", headers=H).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+    assert c.get("/api/scans", headers={"X-API-Key": OTHER_KEY}).status_code == 200  # other keys unaffected
+
+
+def test_rejected_keys_do_not_drain_a_valid_keys_bucket(make_client):
+    c = make_client(rate_per_minute=1000, key_rate_per_minute=2)
+    for _ in range(5):
+        assert c.get("/api/scans", headers={"X-API-Key": "guess" * 6}).status_code == 401
+    assert [c.get("/api/scans", headers=H).status_code for _ in range(2)] == [200, 200]
 
 
 # ---- policy routing + quarantine storage -----------------------------------------
