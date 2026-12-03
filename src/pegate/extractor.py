@@ -39,6 +39,10 @@ WORKER_MAX_TASKS = 100
 # WORKER_MAX_TASKS full-timeout parses is killed by the kernel and replaced by the pool.
 WORKER_CPU_SECONDS = int(WORKER_MAX_TASKS * DEFAULT_TIMEOUT_S)
 
+MAX_CERTIFICATES = 16
+WIN_CERT_TYPE_PKCS_SIGNED_DATA = 0x0002
+SECURITY_DIRECTORY = 4  # IMAGE_DIRECTORY_ENTRY_SECURITY: VirtualAddress is a *file offset* here
+
 _DIRECTORIES = [pefile.DIRECTORY_ENTRY[d] for d in (
     "IMAGE_DIRECTORY_ENTRY_IMPORT", "IMAGE_DIRECTORY_ENTRY_EXPORT",
     "IMAGE_DIRECTORY_ENTRY_RESOURCE", "IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG",
@@ -71,6 +75,56 @@ def check_signature(data: bytes) -> None:
     (e_lfanew,) = struct.unpack_from("<I", data, 0x3C)
     if e_lfanew + 4 > len(data) or data[e_lfanew:e_lfanew + 4] != b"PE\0\0":
         raise PEParseError("not_pe", "missing PE\\0\\0 signature")
+
+
+def _der_sequence_length(blob: bytes) -> int | None:
+    """Total size (tag + length + content) of the DER SEQUENCE starting blob, or None if malformed."""
+    if len(blob) < 2 or blob[0] != 0x30:
+        return None
+    if blob[1] < 0x80:
+        return 2 + blob[1]
+    n = blob[1] & 0x7F
+    if not 1 <= n <= 4 or len(blob) < 2 + n:  # 0x80 = indefinite length, forbidden in DER
+        return None
+    return 2 + n + int.from_bytes(blob[2:2 + n], "big")
+
+
+def check_cert_padding(data: bytes, offset: int, size: int) -> None:
+    """CVE-2013-3900: Authenticode does not hash the certificate table, so bytes appended
+    inside a WIN_CERTIFICATE after the PKCS#7 blob leave the signature "valid". Every entry
+    is walked on its 8-byte alignment; for PKCS_SIGNED_DATA the DER SEQUENCE length must
+    account for the entry, leaving at most 7 zero alignment bytes (Microsoft's
+    EnableCertPaddingCheck semantics). Anything else raises cert_padding_cve_2013_3900."""
+    if size == 0:
+        return
+    end = offset + size
+    if offset < 64 or end > len(data):
+        raise PEParseError("malformed", "certificate table outside the file")
+    pos, count = offset, 0
+    while pos < end:
+        if end - pos < 8:  # too short for another header: may only be alignment zeros
+            tail = data[pos:end]
+            if any(tail):
+                raise PEParseError("cert_padding_cve_2013_3900", f"{len(tail)} non-zero bytes after last certificate")
+            break
+        count += 1
+        if count > MAX_CERTIFICATES:
+            raise PEParseError("malformed", f"> {MAX_CERTIFICATES} certificate entries")
+        length, _revision, cert_type = struct.unpack_from("<IHH", data, pos)
+        if length < 8 or pos + length > end:
+            raise PEParseError("malformed", f"WIN_CERTIFICATE dwLength {length} outside the table")
+        aligned_end = min(pos + (length + 7) // 8 * 8, end)
+        used_end = pos + length
+        if cert_type == WIN_CERT_TYPE_PKCS_SIGNED_DATA:
+            der = _der_sequence_length(data[pos + 8:pos + length])
+            if der is None or 8 + der > length:
+                raise PEParseError("cert_padding_cve_2013_3900", "PKCS#7 SignedData not a DER SEQUENCE within dwLength")
+            used_end = pos + 8 + der
+        trailing = data[used_end:aligned_end]
+        if len(trailing) > 7 or any(trailing):
+            raise PEParseError("cert_padding_cve_2013_3900",
+                               f"{len(trailing)} unsigned bytes after WIN_CERTIFICATE at file offset {pos}")
+        pos = aligned_end
 
 
 def _stats(values, prefix_mean, prefix_min, prefix_max) -> dict:
@@ -134,6 +188,9 @@ def extract(data: bytes) -> dict[str, float]:
             raise PEParseError("malformed", str(e)) from None
 
         fh, oh = pe.FILE_HEADER, pe.OPTIONAL_HEADER
+        if len(oh.DATA_DIRECTORY) > SECURITY_DIRECTORY:
+            security = oh.DATA_DIRECTORY[SECURITY_DIRECTORY]
+            check_cert_padding(data, security.VirtualAddress, security.Size)
         f: dict[str, float] = {
             "Machine": fh.Machine,
             "SizeOfOptionalHeader": fh.SizeOfOptionalHeader,

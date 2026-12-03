@@ -137,3 +137,58 @@ def test_memory_bomb_contained_by_rlimit_as():
         extract_isolated(build_pe(), timeout=10, target=allocate_2gib)
     assert e.value.reason == "resource_limit"
     assert extract_isolated(build_pe()) == extract(build_pe())  # gateway keeps serving
+
+
+# ---- CVE-2013-3900: data smuggled in the Authenticode certificate table ----------------
+
+from pe_builder import win_certificate  # noqa: E402
+
+
+@pytest.mark.parametrize("content_len", [1500, 1501, 1503, 2047])  # DER ends on and off the 8-byte grid
+def test_signed_pe_with_clean_certificate_table_parses(content_len):
+    f = extract(build_pe(certificate_table=win_certificate(content_len)))
+    assert tuple(f) == FEATURE_COLUMNS
+
+
+@pytest.mark.parametrize("tail", [
+    b"MZ-payload-appended-after-signature",   # classic CVE-2013-3900 smuggling
+    b"\x00" * 8,                               # 8+ zero bytes: more than alignment
+    b"\x00" * 3 + b"\x01",                     # within 7 bytes but non-zero
+])
+def test_cve_2013_3900_padding_rejected(tail):
+    with pytest.raises(PEParseError) as e:
+        extract(build_pe(certificate_table=win_certificate(unsigned_tail=tail)))
+    assert e.value.reason == "cert_padding_cve_2013_3900"
+
+
+def test_cve_2013_3900_non_zero_alignment_bytes_rejected():
+    table = bytearray(win_certificate(1501))  # 8 + 1505 = 1513 -> 7 alignment bytes
+    table[-1] = 0x41
+    with pytest.raises(PEParseError) as e:
+        extract(build_pe(certificate_table=bytes(table)))
+    assert e.value.reason == "cert_padding_cve_2013_3900"
+
+
+def test_multiple_certificates_each_checked():
+    clean, smuggled = win_certificate(600), win_certificate(600, unsigned_tail=b"\xcc" * 16)
+    extract(build_pe(certificate_table=clean + clean))
+    with pytest.raises(PEParseError) as e:
+        extract(build_pe(certificate_table=clean + smuggled))
+    assert e.value.reason == "cert_padding_cve_2013_3900"
+
+
+@pytest.mark.parametrize("table", [
+    struct.pack("<IHH", 4, 0x0200, 2) + b"\0" * 12,           # dwLength < header size
+    struct.pack("<IHH", 4096, 0x0200, 2) + b"\0" * 24,        # dwLength past the table
+    struct.pack("<IHH", 24, 0x0200, 2) + b"\x31\x05" + b"\0" * 14,  # not a SEQUENCE
+])
+def test_malformed_certificate_entries_fail_closed(table):
+    with pytest.raises(PEParseError) as e:
+        extract(build_pe(certificate_table=table))
+    assert e.value.reason in ("malformed", "cert_padding_cve_2013_3900")
+
+
+def test_cve_padding_reason_routes_to_quarantine():
+    from pegate.policy import QUARANTINE, Policy
+    assert Policy().decide_parse_error("cert_padding_cve_2013_3900") == QUARANTINE
+

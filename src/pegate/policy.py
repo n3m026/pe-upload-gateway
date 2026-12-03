@@ -18,7 +18,7 @@ ALLOW, MANUAL_REVIEW, QUARANTINE, REJECTED = "ALLOW", "MANUAL_REVIEW", "QUARANTI
 
 # Parser outcomes for files that *claim* to be PE (passed MZ/PE\0\0) but can't be analysed.
 FAIL_CLOSED_REASONS = frozenset({"malformed", "timeout", "too_many_sections", "too_many_resources",
-                                 "too_many_imports", "resource_limit"})
+                                 "too_many_imports", "resource_limit", "cert_padding_cve_2013_3900"})
 
 
 @dataclass(frozen=True)

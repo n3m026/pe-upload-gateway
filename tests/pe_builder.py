@@ -31,8 +31,10 @@ def _imports_blob(va: int) -> tuple[bytes, int]:
 
 
 def build_pe(sections: list[tuple[bytes, bytes]] | None = None, *, pe32plus: bool = False,
-             with_imports: bool = False, number_of_sections: int | None = None) -> bytes:
-    """sections: [(name, raw_bytes)]. `number_of_sections` lets tests lie in the COFF header."""
+             with_imports: bool = False, number_of_sections: int | None = None,
+             certificate_table: bytes | None = None) -> bytes:
+    """sections: [(name, raw_bytes)]. `number_of_sections` lets tests lie in the COFF header.
+    `certificate_table` is appended after the sections and referenced by DATA_DIRECTORY[4]."""
     sections = list(sections or [(b".text", bytes(range(256)) * 8), (b".data", b"\0" * 1024)])
     if with_imports:
         if pe32plus:
@@ -56,6 +58,8 @@ def build_pe(sections: list[tuple[bytes, bytes]] | None = None, *, pe32plus: boo
     dirs = [(0, 0)] * 16
     if with_imports:
         dirs[1] = (SECT_ALIGN * n, dir_size)
+    if certificate_table:
+        dirs[4] = (ptr, len(certificate_table))  # file offset, right after the last section
     dir_bytes = b"".join(struct.pack("<II", *d) for d in dirs)
     code = _align(len(sections[0][1]), FILE_ALIGN)
     if pe32plus:
@@ -75,7 +79,16 @@ def build_pe(sections: list[tuple[bytes, bytes]] | None = None, *, pe32plus: boo
                        0, 0, 0, opt_size, 0x0102)
     dos = b"MZ" + b"\0" * 0x3A + struct.pack("<I", 0x40)
     head = (dos + b"PE\0\0" + coff + opt + table).ljust(headers, b"\0")
-    return head + raw
+    return head + raw + (certificate_table or b"")
+
+
+def win_certificate(content_len: int = 1500, unsigned_tail: bytes = b"", cert_type: int = 0x0002) -> bytes:
+    """One WIN_CERTIFICATE holding a DER SEQUENCE stand-in for PKCS#7 SignedData (structure only,
+    no real signature), optional bytes smuggled after it inside dwLength, padded to 8 bytes."""
+    der = b"\x30\x82" + content_len.to_bytes(2, "big") + (bytes(range(256)) * 16)[:content_len]
+    body = der + unsigned_tail
+    entry = struct.pack("<IHH", 8 + len(body), 0x0200, cert_type) + body
+    return entry + b"\0" * (-len(entry) % 8)
 
 
 # Targets for extract_isolated() tests; must be importable top-level functions (spawn pickles by name).
