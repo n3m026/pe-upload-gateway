@@ -17,7 +17,7 @@ flowchart TB
 
     subgraph runtime["Runtime container (uid 10001, read-only rootfs)"]
         GW["gateway.py (FastAPI)<br/>rate limit, API key, size cap"]
-        WP["extractor.py worker pool<br/>pefile, 2 spawn workers<br/>5 s kill, RLIMIT_AS 1 GiB"]
+        WP["extractor.py worker pool<br/>pefile + authenticode.py<br/>2 spawn workers, 5 s kill, RLIMIT_AS 1 GiB"]
         SC["scanner.py<br/>XGBoost JSON booster + native TreeSHAP + drift"]
         PO["policy.py<br/>ALLOW / MANUAL_REVIEW / QUARANTINE"]
         DB[("SQLite hash-chained scan log<br/>/app/data")]
@@ -56,6 +56,8 @@ sequenceDiagram
     G->>W: bytes (AsyncResult.get(timeout = 5 s))
     alt parse OK
         W-->>G: 54 features in schema order
+        G->>W: same bytes, target = authenticode.inspect
+        W-->>G: signature status (unsigned / valid / untrusted / invalid / tampered) + signer
         G->>M: features
         M-->>G: P(malware), top-k SHAP (log-odds), drift flags
         G->>P: decide(p, drift_detected)
@@ -78,12 +80,16 @@ sequenceDiagram
 flowchart LR
     S{{"Parsed?"}} -- "no: not_pe" --> R["REJECTED (415)"]
     S -- "no: malformed / timeout / caps / CVE-2013-3900" --> Q["QUARANTINE"]
-    S -- yes --> H{"p >= 0.90?"}
+    S -- yes --> T{"signature tampered?"}
+    T -- yes --> Q
+    T -- no --> H{"p >= 0.90?"}
     H -- yes --> Q
     H -- no --> L{"p >= 0.20?"}
     L -- yes --> MR["MANUAL_REVIEW"]
     L -- no --> DR{"drift flag?"}
-    DR -- yes --> MR
+    DR -- yes --> TS{"valid signature from<br/>trusted signer?"}
+    TS -- no --> MR
+    TS -- yes --> A
     DR -- no --> A["ALLOW"]
 ```
 
@@ -126,12 +132,14 @@ which read SQLite directly; nothing is cached or computed in the browser beyond 
 | `src/pegate/ml/drift.py` | Training-split drift statistics and per-file flags |
 | `src/pegate/extractor.py` | Hardened pefile extraction and the isolated worker pool |
 | `src/pegate/explain.py` | Exact TreeSHAP from XGBoost's C++ core (`pred_contribs`), log-odds, additive |
+| `src/pegate/authenticode.py` | Authenticode verification (digest, signature, chain, timestamps) on `cryptography` + `asn1crypto` + `mscerts` |
 | `src/pegate/scanner.py` | Bytes → features → P(malware) + SHAP + drift |
 | `src/pegate/policy.py` | 3-tier decision |
 | `src/pegate/gateway.py` | HTTP API, auth, limits, storage, security headers |
 | `src/pegate/db.py` | SQLite hash-chained audit log (`BEGIN IMMEDIATE`), chain verification, pagination, aggregates |
 | `src/pegate/static/` | Dashboard (vanilla JS, `textContent`-only rendering) |
 | `src/pegate/ml/adversarial.py` | Feature-space evasion benchmark (`scripts/eval_adversarial.py`) |
+| `scripts/eval_signer_policy.py` | M6 measurement: verdicts on real signed software with and without signer trust |
 | `scripts/verify_audit_log.py` | Verifies the audit hash chain; `--expect-head` catches truncation |
 | `scripts/extract_corpus.py` | Labeled PE folders → training CSV via the gateway's own extractor |
 | `scripts/migrate_joblib_model.py` | One-off offline conversion of a legacy pickled model to JSON |
