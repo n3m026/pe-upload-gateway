@@ -1,0 +1,237 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "roots": [
+    "C:\\Windows\\System32",
+    "C:\\Program Files"
+  ],
+  "trusted_signers": [
+    "Microsoft Corporation"
+  ],
+  "scanned": 8542,
+  "parse_errors": {
+    "too_large": 51,
+    "too_many_resources": 3,
+    "malformed": 1,
+    "not_pe": 2
+  },
+  "signature_status": {
+    "valid": 4129,
+    "unsigned": 4408,
+    "untrusted": 5
+  },
+  "top_valid_signers": [
+    [
+      "Microsoft Corporation",
+      3225
+    ],
+    [
+      "Intel Corporation",
+      200
+    ],
+    [
+      "Wireshark Foundation",
+      118
+    ],
+    [
+      "NovaBACKUP Corporation",
+      110
+    ],
+    [
+      "McAfee, LLC",
+      98
+    ],
+    [
+      "Eclipse Foundation",
+      78
+    ],
+    [
+      "Google LLC",
+      73
+    ],
+    [
+      "Oracle America, Inc.",
+      60
+    ],
+    [
+      "CISCO SYSTEMS, INC.",
+      48
+    ],
+    [
+      "Johannes Schindelin",
+      36
+    ],
+    [
+      "Brave Software, Inc.",
+      18
+    ],
+    [
+      "Realtek Semiconductor Corp.",
+      17
+    ],
+    [
+      "Nmap Software LLC",
+      12
+    ],
+    [
+      "SUZHOU MICROARRAY MICROELECTRONICS CORPORATION LTD",
+      8
+    ],
+    [
+      "Community Toolkit (.NET Foundation)",
+      6
+    ]
+  ],
+  "before": {
+    "MANUAL_REVIEW": 6541,
+    "ALLOW": 1975,
+    "QUARANTINE": 26
+  },
+  "after": {
+    "ALLOW": 3423,
+    "MANUAL_REVIEW": 5093,
+    "QUARANTINE": 26
+  },
+  "changed": 1448,
+  "changed_examples": [
+    {
+      "file": "07409496-a423-4a3e-b620-2cfb01a9318d_HyperV-ComputeNetwork.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "0ae3b998-9a38-4b72-a4c4-06849441518d_Servicing-Stack.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "3bc29097-7317-41d3-93b9-38a48f99d48a_mssrch.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "4545ffe2-0dc4-4df4-9d02-299ef204635e_hvsocket.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "69fe178f-26e7-43a9-aa7d-2b616b672dde_eventlogservice.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "6bea57fb-8dfb-4177-9ae8-42e8b3529933_RuntimeDeviceInstall.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "aadWamExtension.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "AboutSettingsHandlers.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "AcGenral.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "acmigration.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "ActionQueue.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "advapi32.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "aeinv.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "aemarebackup.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "aepic.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "aitstatic.exe",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "apisetschema.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "AppContracts.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "apphelp.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "file": "appidapi.dll",
+      "before": "MANUAL_REVIEW",
+      "after": "ALLOW",
+      "signature": "valid",
+      "signer": "Microsoft Corporation"
+    }
+  ]
+}
