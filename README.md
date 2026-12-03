@@ -4,8 +4,10 @@
 
 A hardened file-upload security gateway that statically analyses Windows PE files (`.exe`/`.dll`)
 before they are accepted. Uploaded bytes are parsed with `pefile` in an isolated worker process
-and are **never executed**. An XGBoost model scores 54 header and structure features. SHAP explains every
-verdict, and a 3-tier policy decides `ALLOW`, `MANUAL_REVIEW` or `QUARANTINE`.
+and are **never executed**. An XGBoost model, served from its native JSON format with no pickle anywhere in the
+server, scores 54 header and structure features. Exact TreeSHAP from XGBoost's own C++ core explains every
+verdict, a 3-tier policy decides `ALLOW`, `MANUAL_REVIEW` or `QUARANTINE`, and every decision is appended to a
+SHA-256 hash-chained audit log.
 
 Repository: <https://github.com/n3m026/pe-upload-gateway> ·
 [Architecture](ARCHITECTURE.md) · [Threat model (STRIDE)](THREAT_MODEL.md)
@@ -60,12 +62,13 @@ to 71 ms (`shell32.dll`, 8 MB). The isolated worker pool added 0–15 ms on top.
 git clone https://github.com/n3m026/pe-upload-gateway; cd pe-upload-gateway
 python -m venv .venv; .venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                                     # 123 tests; no dataset or model needed
+pytest                                                     # 169 tests; no dataset or model needed
 
 # Model (the dataset is not committed; the script verifies its SHA-256)
 python scripts/fetch_dataset.py --local path\to\Malware_Classification.csv
-python -m pegate.ml.train        # ~19 min: benchmark report + models/model.joblib + manifest
+python -m pegate.ml.train        # ~19 min: benchmark report + models/model.json + scaler.json + manifest
 python -m pegate.ml.calibrate    # ~45 s: drift_stats.json (pinned) + policy_eval report
+python scripts/eval_adversarial.py   # ~60 s: evasion under functionality-preserving edits
 python -m pegate.sanity          # Windows only: scan stock system binaries, write drift report
 
 $env:PEGATE_API_KEYS = python -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -82,7 +85,7 @@ curl.exe -X POST "http://127.0.0.1:8000/scan?filename=notepad.exe" -H "X-API-Key
 
 ```bash
 cp .env.example .env              # set PEGATE_API_KEYS (>= 24 chars)
-# models/ must hold model.joblib, manifest.json and drift_stats.json (from the train + calibrate steps)
+# models/ must hold model.json, scaler.json, manifest.json and drift_stats.json (from the train + calibrate steps)
 docker compose up -d --build --wait
 bash scripts/container_smoke.sh   # checks the hardening claims inside the running container
 ```
@@ -108,7 +111,7 @@ start without a verified model.` CI checks this on every push.
 | `p ≥ 0.90` | `QUARANTINE` (the drift flag is attached, never downgraded) |
 | `0.20 ≤ p < 0.90`, or `p < 0.20` **with** a drift flag | `MANUAL_REVIEW` |
 | `p < 0.20`, no drift | `ALLOW` |
-| Has `MZ`/`PE` headers but can't be parsed (malformed, caps exceeded, 5 s timeout, memory limit) | `QUARANTINE` (fails closed) |
+| Has `MZ`/`PE` headers but can't be parsed (malformed, caps exceeded, 5 s timeout, memory limit), or carries data smuggled in its Authenticode certificate padding (CVE-2013-3900) | `QUARANTINE` (fails closed) |
 | Not a PE file | `REJECTED` (HTTP 415) |
 
 Held files (`MANUAL_REVIEW` and `QUARANTINE`) are stored as `quarantine/<sha256>` with mode `0o400`.
@@ -120,10 +123,17 @@ Full analysis: [THREAT_MODEL.md](THREAT_MODEL.md). In short:
 
 - **Parsing:** 32 MiB streaming cap enforced before buffering · `MZ`/`PE\0\0` check before pefile ·
   caps on sections (96), resources and imports · separate worker process with a 5 s wall-clock kill,
-  `RLIMIT_AS` 1 GiB and `RLIMIT_CPU` 500 s per worker lifetime (Linux) · truncation and mutation fuzz tests.
-- **Integrity:** dataset, model and drift stats are all SHA-256 pinned. The model is verified **before** it
-  is unpickled; the gateway refuses to start on a mismatch or a missing file.
-- **API:** API keys (≥ 24 chars, constant-time digest compare) · per-IP rate limit applied before auth ·
+  `RLIMIT_AS` 1 GiB and `RLIMIT_CPU` 500 s per worker lifetime (Linux), workers recycled after 50 tasks (≤ 250 s CPU) ·
+  CVE-2013-3900 `WIN_CERTIFICATE` padding audit (0 false positives on 1,267 real signed binaries) ·
+  truncation and mutation fuzz tests.
+- **Integrity:** dataset, model (`model.json`), scaler (`scaler.json`) and drift stats are all SHA-256 pinned and
+  verified **before** parsing; nothing is unpickled, and the image contains no joblib, shap or scikit-learn. The
+  gateway refuses to start on a mismatch or a missing file.
+- **Audit log:** every scan row carries `prev_hash` and `row_hash`, appended under `BEGIN IMMEDIATE` (no forks;
+  8 threads × 40 concurrent inserts tested). `python scripts/verify_audit_log.py var/scans.sqlite3 --expect-head <hex>`
+  detects modified, deleted, inserted or truncated rows (record the head from `GET /api/stats` → `audit.head`).
+- **API:** API keys (≥ 24 chars, constant-time digest compare) · two token buckets: per IP before auth and per
+  SHA-256(key) after auth ·
   bound SQL parameters · keyset pagination capped at 100.
 - **Dashboard:** `textContent`-only rendering (a test bans HTML sinks) · CSP `default-src 'none'; script-src 'self'`
   without `unsafe-*` · `X-Frame-Options: DENY`, `nosniff`, `no-referrer` · key kept in `sessionStorage` only.
@@ -135,14 +145,15 @@ Full analysis: [THREAT_MODEL.md](THREAT_MODEL.md). In short:
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with actions pinned
 by commit SHA and `permissions: contents: read`:
 
-1. **pytest** on `ubuntu-latest`: 119 passed, 4 skipped (the Windows-binary checks). This includes the
+1. **pytest** on `ubuntu-latest` (the 4 Windows-binary checks skip there). This includes the
    POSIX-only checks that keep a 2 GiB allocation inside the worker's 1 GiB `RLIMIT_AS` and that verify the `0o400` quarantine mode.
 2. **Bandit** (`bandit -c pyproject.toml -r src scripts`): no issues. Three `# nosec` markers are triaged inline:
    a fixed-argv `subprocess` call to the Kaggle CLI, and a SQL insert whose column names are code constants.
 3. **Container:** Docker build; a fail-closed check with no model; then `docker compose up --wait` followed by
-   [`scripts/container_smoke.sh`](scripts/container_smoke.sh). Its 14 checks cover uid 10001, read-only rootfs and models mount,
+   [`scripts/container_smoke.sh`](scripts/container_smoke.sh). Its 16 checks cover uid 10001, read-only rootfs and models mount,
    `CapEff` = 0, `NoNewPrivs` = 1, worker `RLIMIT_AS`/`RLIMIT_CPU` read from `/proc/<pid>/limits`, the 413 cap,
-   401 auth, the CSP header, fail-closed on a corrupt PE, and `0400` + uid 10001 on the quarantined file.
+   401 auth, the CSP header, fail-closed on a corrupt PE, `0400` + uid 10001 on the quarantined file, no pickle-based
+   model libraries in the image, and an intact audit-log hash chain.
 4. **Trivy** image scan and filesystem scan (vulnerabilities, secrets, Dockerfile misconfiguration), failing on
    `HIGH`/`CRITICAL`. `ignore-unfixed: true` is deliberate: a CVE with no released fix cannot be remediated by an
    upgrade, so it is tracked rather than allowed to block every build. Fixable findings fail CI. The first run
@@ -168,14 +179,25 @@ by commit SHA and `permissions: contents: read`:
   drift flag sends such files to `MANUAL_REVIEW`. In practice, though, **most modern benign software lands in
   review**. The fix is retraining on recent samples (for example EMBER/SOREL-style corpora); this repo does not
   claim it is production-ready for current software.
-- **Adversarial robustness is not addressed.** Header and structure features can be manipulated by an adaptive
-  attacker (padding, added imports or resources). The 0.61 % malware-ALLOW rate holds for the dataset's own
-  distribution, not for evasion attempts.
+- **Adversarial robustness is only partly measured.** [reports/adversarial_eval.md](reports/adversarial_eval.md)
+  applies fixed, functionality-preserving edits (overlay, header versions, an extra section, extra imports, extra
+  resources) to 17,793 hold-out malware rows in feature space: at most **0.83 %** become `ALLOW` (all edits
+  combined), 3.05 % leave `QUARANTINE`, and overlay changes nothing because the features never see it. These are
+  non-adaptive edits; an attacker searching many fields, or real binary-level attacks, may do far better.
+  There is no adversarial training.
 - The grouped split only approximates malware families, so near-variant leakage may still flatter the scores.
 - The original binaries are unavailable. The extractor follows the dataset's published feature definitions,
   but it cannot be checked byte-for-byte against the training features.
 - Archives are rejected, not unpacked. Packed executables are scored on their packed headers.
-- The scan log is not tamper-evident, there is no TLS (compose binds loopback only), and the rate limit is per process.
+- The audit log is tamper-*evident*, not tamper-*proof*: whoever can write the database can rewrite the whole chain
+  consistently, which only an externally recorded head (`--expect-head`) exposes. There is no TLS (compose binds
+  loopback only), and rate limits are per process and limit request rate, not slot occupancy.
+- The CVE-2013-3900 audit checks certificate-table *structure*, not the signature itself, and would quarantine
+  installers that legitimately store data in certificate padding.
+- Modern-toolchain recalibration needs a modern training corpus: the training split contains **no** MSVC 14.x
+  builds with minor linker version ≥ 38 (see `reports/policy_eval.md`). `scripts/extract_corpus.py` turns folders
+  of labeled PE files into a training CSV with the gateway's own extractor; EMBER feature vectors cannot be fed in
+  directly (different feature set, no binaries).
 - On Windows hosts the parser has only the wall-clock timeout; rlimits apply on Linux and in Docker.
 - The Docker image applies Debian security updates at build time, so it is patched but not byte-for-byte reproducible.
 
@@ -183,8 +205,9 @@ by commit SHA and `permissions: contents: read`:
 
 ```
 src/pegate/          gateway, extractor, scanner, policy, db, static dashboard, ml/ pipeline
-tests/               123 tests, including a synthetic PE builder (no binaries in the repo)
-scripts/             dataset fetch (SHA-256 verified), container smoke test
+tests/               169 tests, including a synthetic PE builder (no binaries in the repo)
+scripts/             dataset fetch (SHA-256 verified), audit-log verifier, adversarial eval, corpus
+                     extractor, legacy joblib migration, container smoke test
 reports/             generated benchmark, policy and Windows sanity reports
 Dockerfile · docker-compose.yml · requirements.txt (pinned image deps) · .github/workflows/ci.yml
 ```

@@ -9,7 +9,7 @@ flowchart TB
         CL --> SP["ml/dataset.holdout_split<br/>grouped, stratified 80/20"]
         SP --> TR["ml/train<br/>5 pipelines, StandardScaler<br/>5-fold grouped CV"]
         SP --> CA["ml/calibrate<br/>drift stats + policy grid"]
-        TR --> ART[("models/<br/>model.joblib<br/>manifest.json (SHA-256)")]
+        TR --> ART[("models/<br/>model.json + scaler.json<br/>manifest.json (SHA-256)")]
         CA --> ART2[("models/drift_stats.json<br/>SHA-256 pinned in manifest")]
         TR --> REP["reports/benchmark.md"]
         CA --> REP2["reports/policy_eval.md"]
@@ -18,9 +18,9 @@ flowchart TB
     subgraph runtime["Runtime container (uid 10001, read-only rootfs)"]
         GW["gateway.py (FastAPI)<br/>rate limit, API key, size cap"]
         WP["extractor.py worker pool<br/>pefile, 2 spawn workers<br/>5 s kill, RLIMIT_AS 1 GiB"]
-        SC["scanner.py<br/>XGBoost pipeline + SHAP + drift"]
+        SC["scanner.py<br/>XGBoost JSON booster + native TreeSHAP + drift"]
         PO["policy.py<br/>ALLOW / MANUAL_REVIEW / QUARANTINE"]
-        DB[("SQLite scans<br/>/app/data")]
+        DB[("SQLite hash-chained scan log<br/>/app/data")]
         QS[("Quarantine store<br/>/app/quarantine/{sha256}, 0400")]
         UI["static/ dashboard<br/>(CSP self-only)"]
         GW --> WP --> SC --> PO
@@ -49,6 +49,7 @@ sequenceDiagram
     C->>G: POST /scan?filename=… (raw bytes, X-API-Key)
     G->>G: token bucket (per IP), 429 if empty
     G->>G: compare_digest(sha256(key)) vs every key, 401 on miss
+    G->>G: token bucket (per sha256(key)), 429 if empty
     G->>G: acquire concurrency slot (max 4)
     G->>G: Content-Length > 32 MiB? 413<br/>stream and count bytes, abort at 32 MiB with 413
     G->>G: MZ + PE\0\0 signature? if not: REJECTED (415)
@@ -59,7 +60,7 @@ sequenceDiagram
         M-->>G: P(malware), top-k SHAP (log-odds), drift flags
         G->>P: decide(p, drift_detected)
         P-->>G: ALLOW | MANUAL_REVIEW | QUARANTINE
-    else malformed / caps exceeded / timeout / memory limit
+    else malformed / caps exceeded / timeout / memory limit / cert padding (CVE-2013-3900)
         W-->>G: PEParseError(reason)
         G->>P: decide_parse_error(reason)
         P-->>G: QUARANTINE (fail closed)
@@ -67,7 +68,7 @@ sequenceDiagram
     opt verdict is MANUAL_REVIEW or QUARANTINE
         G->>Q: write {sha256}, O_EXCL, mode 0400
     end
-    G->>D: insert row (verdict, p, SHAP, drift, thresholds, model hash)
+    G->>D: BEGIN IMMEDIATE; read head; insert row + prev_hash; row_hash = SHA-256(stored row); COMMIT
     G-->>C: 200 JSON verdict (415 for REJECTED)
 ```
 
@@ -76,7 +77,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     S{{"Parsed?"}} -- "no: not_pe" --> R["REJECTED (415)"]
-    S -- "no: malformed / timeout / caps" --> Q["QUARANTINE"]
+    S -- "no: malformed / timeout / caps / CVE-2013-3900" --> Q["QUARANTINE"]
     S -- yes --> H{"p >= 0.90?"}
     H -- yes --> Q
     H -- no --> L{"p >= 0.20?"}
@@ -124,10 +125,14 @@ which read SQLite directly; nothing is cached or computed in the browser beyond 
 | `src/pegate/ml/artifact.py` | SHA-256 verified save/load |
 | `src/pegate/ml/drift.py` | Training-split drift statistics and per-file flags |
 | `src/pegate/extractor.py` | Hardened pefile extraction and the isolated worker pool |
-| `src/pegate/explain.py` | TreeSHAP attributions (log-odds, additive) |
+| `src/pegate/explain.py` | Exact TreeSHAP from XGBoost's C++ core (`pred_contribs`), log-odds, additive |
 | `src/pegate/scanner.py` | Bytes → features → P(malware) + SHAP + drift |
 | `src/pegate/policy.py` | 3-tier decision |
 | `src/pegate/gateway.py` | HTTP API, auth, limits, storage, security headers |
-| `src/pegate/db.py` | SQLite schema, pagination, aggregates |
+| `src/pegate/db.py` | SQLite hash-chained audit log (`BEGIN IMMEDIATE`), chain verification, pagination, aggregates |
 | `src/pegate/static/` | Dashboard (vanilla JS, `textContent`-only rendering) |
+| `src/pegate/ml/adversarial.py` | Feature-space evasion benchmark (`scripts/eval_adversarial.py`) |
+| `scripts/verify_audit_log.py` | Verifies the audit hash chain; `--expect-head` catches truncation |
+| `scripts/extract_corpus.py` | Labeled PE folders → training CSV via the gateway's own extractor |
+| `scripts/migrate_joblib_model.py` | One-off offline conversion of a legacy pickled model to JSON |
 | `scripts/container_smoke.sh` | Checks the hardening claims inside the running container |
