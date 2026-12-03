@@ -43,3 +43,45 @@ def test_parse_errors_fail_closed_for_pe_lookalikes(reason, expected):
 def test_invalid_thresholds_rejected(r, q):
     with pytest.raises(ValueError):
         Policy(r, q)
+
+
+# ---- M6: Authenticode-aware rules ----------------------------------------------------------
+
+STATUSES = ("unsigned", "valid", "untrusted", "invalid", "tampered")
+
+
+def test_tampered_signature_always_quarantines():
+    for i in range(1001):
+        for drift in (False, True):
+            for trusted in (False, True):
+                assert P.decide(i / 1000, drift, "tampered", trusted) == QUARANTINE
+
+
+def test_trusted_signer_only_lifts_the_drift_only_case():
+    """A valid trusted signature may change exactly one cell: p < review and drift -> ALLOW.
+    Score-based MANUAL_REVIEW and every QUARANTINE are untouched (stolen keys exist)."""
+    for i in range(1001):
+        p = i / 1000
+        for drift in (False, True):
+            with_trust = P.decide(p, drift, "valid", True)
+            without = P.decide(p, drift, "valid", False)
+            if p < P.review_threshold and drift:
+                assert (with_trust, without) == (ALLOW, MANUAL_REVIEW)
+            else:
+                assert with_trust == without
+
+
+@pytest.mark.parametrize("status", ["unsigned", "untrusted", "invalid"])
+def test_trust_flag_ignored_without_a_valid_signature(status):
+    for i in range(1001):
+        for drift in (False, True):
+            assert P.decide(i / 1000, drift, status, True) == P.decide(i / 1000, drift, status, False) \
+                == P.decide(i / 1000, drift)
+
+
+def test_drift_still_only_raises_for_every_signature_state():
+    for status in STATUSES:
+        for trusted in (False, True):
+            for i in range(1001):
+                p = i / 1000
+                assert SEVERITY[P.decide(p, True, status, trusted)] >= SEVERITY[P.decide(p, False, status, trusted)]

@@ -14,6 +14,7 @@ services:
       PEGATE_QUARANTINE_THRESHOLD: ${PEGATE_QUARANTINE_THRESHOLD:-0.90}
       PEGATE_RATE_PER_MINUTE: ${PEGATE_RATE_PER_MINUTE:-60}
       PEGATE_KEY_RATE_PER_MINUTE: ${PEGATE_KEY_RATE_PER_MINUTE:-60}
+      PEGATE_TRUSTED_SIGNERS: ${PEGATE_TRUSTED_SIGNERS:-Microsoft Corporation}
     ports:
       - "127.0.0.1:8000:8000"   # loopback only; put a TLS reverse proxy in front for remote use
     read_only: true

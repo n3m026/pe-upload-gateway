@@ -67,6 +67,8 @@ class Settings:
     max_bytes: int = extractor.MAX_FILE_BYTES
     rate_per_minute: int = 60       # per client IP, checked before auth
     key_rate_per_minute: int = 60   # per SHA-256(api key), checked after auth: one key on many IPs
+    # Signer names (certificate O, else CN) whose *valid* Authenticode signatures lift drift-only review.
+    trusted_signers: tuple[str, ...] = ("Microsoft Corporation",)
     max_concurrent_scans: int = 4
     policy: Policy = field(default_factory=Policy)
     isolated: bool = True
@@ -89,6 +91,8 @@ class Settings:
             quarantine_dir=Path(env.get("PEGATE_QUARANTINE_DIR", "var/quarantine")),
             rate_per_minute=int(env.get("PEGATE_RATE_PER_MINUTE", "60")),
             key_rate_per_minute=int(env.get("PEGATE_KEY_RATE_PER_MINUTE", "60")),
+            trusted_signers=tuple(s.strip() for s in env.get("PEGATE_TRUSTED_SIGNERS", "Microsoft Corporation")
+                                  .split(",") if s.strip()),
             policy=Policy(float(env.get("PEGATE_REVIEW_THRESHOLD", Policy.review_threshold)),
                           float(env.get("PEGATE_QUARANTINE_THRESHOLD", Policy.quarantine_threshold))),
         )
@@ -209,7 +213,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result, reason = None, None
             try:
                 result = await run_in_threadpool(request.app.state.scanner.scan, data)
-                verdict = settings.policy.decide(result["malware_probability"], result["drift_detected"])
+                sig = result["signature"]
+                sig["trusted_signer"] = sig["status"] == "valid" and sig["signer"] in settings.trusted_signers
+                verdict = settings.policy.decide(result["malware_probability"], result["drift_detected"],
+                                                 sig["status"], sig["trusted_signer"])
             except PEParseError as e:
                 reason = e.reason
                 verdict = settings.policy.decide_parse_error(e.reason)
@@ -230,6 +237,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "drift_detected": bool(result and result["drift_detected"]),
                 "drift_flags": result["drift_flags"] if result else None,
                 "attributions": result["attributions"] if result else None,
+                "signature": result["signature"] if result else None,
                 "model_sha256": manifest["sha256"],
                 "review_threshold": settings.policy.review_threshold,
                 "quarantine_threshold": settings.policy.quarantine_threshold,

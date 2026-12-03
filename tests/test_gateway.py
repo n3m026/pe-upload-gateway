@@ -44,18 +44,20 @@ def make_client(tiny_models_dir, tmp_path):
 class FakeScanner:
     """Pins probability/drift so policy routing is tested deterministically."""
 
-    def __init__(self, real, p, drift):
+    def __init__(self, real, p, drift, signature=None):
         self.manifest, self.p, self.drift, self.calls = real.manifest, p, drift, 0
+        self.signature = signature or {"status": "unsigned", "signer": None, "signer_sha256": None,
+                                       "timestamp": None, "detail": None}
 
     def scan(self, data):
         self.calls += 1
         flags = [{"feature": "MinorLinkerVersion", "value": 38.0, "flag": "rare_value"}] if self.drift else []
         return {"malware_probability": self.p, "drift_detected": self.drift, "drift_flags": flags,
-                "attributions": [], "base_value": 0.0}
+                "attributions": [], "base_value": 0.0, "signature": dict(self.signature)}
 
 
-def fake(client, p, drift=False):
-    client.app.state.scanner = FakeScanner(client.app.state.scanner, p, drift)
+def fake(client, p, drift=False, signature=None):
+    client.app.state.scanner = FakeScanner(client.app.state.scanner, p, drift, signature)
     return client.app.state.scanner
 
 
@@ -285,3 +287,32 @@ def test_filename_is_display_only(make_client, tmp_path):
     assert "\x00" not in body["filename"] and "\n" not in body["filename"]
     assert len(body["filename"]) == 255
     assert [p.name for p in (tmp_path / "q").iterdir()] == [hashlib.sha256(build_pe()).hexdigest()]
+
+
+# ---- M6: Authenticode in the decision ---------------------------------------------------------
+
+def sig(status, signer=None):
+    return {"status": status, "signer": signer, "signer_sha256": None, "timestamp": None, "detail": None}
+
+
+@pytest.mark.parametrize("p,drift,signature,verdict,trusted", [
+    (0.05, True, sig("valid", "Microsoft Corporation"), "ALLOW", True),           # drift-only lifted
+    (0.05, True, sig("valid", "Evil Corp"), "MANUAL_REVIEW", False),              # valid but not allow-listed
+    (0.05, True, sig("untrusted", "Microsoft Corporation"), "MANUAL_REVIEW", False),  # name alone is not trust
+    (0.50, True, sig("valid", "Microsoft Corporation"), "MANUAL_REVIEW", True),   # score review never lifted
+    (0.95, False, sig("valid", "Microsoft Corporation"), "QUARANTINE", True),     # stolen-key case
+    (0.01, False, sig("tampered", "Microsoft Corporation"), "QUARANTINE", False),  # modified after signing
+])
+def test_signature_routing(make_client, p, drift, signature, verdict, trusted):
+    c = make_client()
+    fake(c, p, drift, signature)
+    body = post(c, build_pe()).json()
+    assert body["verdict"] == verdict
+    assert body["signature"]["trusted_signer"] is trusted
+    assert c.get(f"/api/scans/{body['id']}", headers=H).json()["signature"]["status"] == signature["status"]
+
+
+def test_trusted_signers_configurable(make_client):
+    c = make_client(trusted_signers=("PEGate Test Signer",))
+    fake(c, 0.05, True, sig("valid", "Microsoft Corporation"))
+    assert post(c, build_pe()).json()["verdict"] == "MANUAL_REVIEW"

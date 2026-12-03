@@ -8,6 +8,13 @@
 So compiling malware with VS2022 (a drift trigger) cannot move a file out of
 QUARANTINE; at worst it moves a low-score file from ALLOW up to MANUAL_REVIEW.
 Unparseable-but-PE-signed input fails closed (QUARANTINE).
+
+Authenticode (M6) adds exactly two rules:
+  * signature "tampered" (bytes or signature altered after signing) -> QUARANTINE, whatever the score;
+  * a *valid* signature from a configured trusted signer lifts the drift-only case
+    (p < review_threshold, drift detected) from MANUAL_REVIEW to ALLOW. Nothing else:
+    a trusted signer never lowers a score-based MANUAL_REVIEW or any QUARANTINE, because
+    stolen signing keys exist and the score is independent evidence.
 """
 
 from __future__ import annotations
@@ -32,10 +39,13 @@ class Policy:
         if not 0.0 < self.review_threshold < self.quarantine_threshold <= 1.0:
             raise ValueError("need 0 < review_threshold < quarantine_threshold <= 1")
 
-    def decide(self, p: float, drift_detected: bool) -> str:
-        if p >= self.quarantine_threshold:
+    def decide(self, p: float, drift_detected: bool, signature: str = "unsigned",
+               trusted_signer: bool = False) -> str:
+        if signature == "tampered" or p >= self.quarantine_threshold:
             return QUARANTINE
-        if p >= self.review_threshold or drift_detected:
+        if p >= self.review_threshold:
+            return MANUAL_REVIEW
+        if drift_detected and not (trusted_signer and signature == "valid"):
             return MANUAL_REVIEW
         return ALLOW
 

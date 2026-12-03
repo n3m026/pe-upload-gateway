@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS scans (
     stored           INTEGER NOT NULL DEFAULT 0,
     client           TEXT,
     total_ms         REAL,
+    signature        TEXT,
     prev_hash        TEXT    NOT NULL UNIQUE,
     row_hash         TEXT    NOT NULL
 );
@@ -45,11 +46,11 @@ INDEXES = """
 CREATE INDEX IF NOT EXISTS scans_ts ON scans (ts);
 CREATE INDEX IF NOT EXISTS scans_sha ON scans (sha256);
 """
-JSON_COLUMNS = ("drift_flags", "attributions")
+JSON_COLUMNS = ("drift_flags", "attributions", "signature")
 GENESIS = "0" * 64
 CHAIN_FIELDS = ("id", "ts", "sha256", "filename", "size_bytes", "verdict", "reason", "malware_probability",
                 "drift_detected", "drift_flags", "attributions", "model_sha256", "review_threshold",
-                "quarantine_threshold", "stored", "client", "total_ms", "prev_hash")
+                "quarantine_threshold", "stored", "client", "total_ms", "signature", "prev_hash")
 
 
 def row_hash(stored: dict) -> str:
@@ -69,9 +70,10 @@ def init(path: Path) -> None:
     with closing(_connect(path)) as conn, conn:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
-        if "row_hash" not in {r["name"] for r in conn.execute("PRAGMA table_info(scans)")}:
-            raise RuntimeError(f"{path} predates the hash-chained audit log and cannot be chained "
-                               "retroactively; move it aside and restart")
+        missing = set(CHAIN_FIELDS) - {r["name"] for r in conn.execute("PRAGMA table_info(scans)")}
+        if missing:
+            raise RuntimeError(f"{path} predates the current hash-chained audit schema (missing {sorted(missing)}) "
+                               "and cannot be migrated without breaking the chain; move it aside and restart")
         conn.executescript(INDEXES)
 
 

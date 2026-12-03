@@ -19,6 +19,8 @@
   const fmtP = (p) => (typeof p === "number" ? p.toFixed(4) : "—");
   const fmtTs = (ts) => (ts ? String(ts).slice(0, 19).replace("T", " ") : "—");
   const fmtMs = (ms) => (typeof ms === "number" ? ms.toFixed(0) + " ms" : "—");
+  const fmtSig = (sig) => (!sig ? "—" : sig.status + (sig.signer ? " · " + sig.signer : "") +
+    (sig.trusted_signer ? " (trusted signer)" : "") + (sig.detail ? " · " + sig.detail : ""));
   const verdictBadge = (v) => el("span", { cls: "verdict v-" + (VERDICTS.has(v) ? v : "unknown"), text: v });
 
   async function api(path, init = {}) {
@@ -164,6 +166,7 @@
           ["SHA-256", s.sha256],
           ["Size", s.size_bytes + " bytes"],
           ["P(malware)", fmtP(s.malware_probability)],
+          ["Authenticode", fmtSig(s.signature)],
           ["Thresholds", "review " + s.review_threshold + " · quarantine " + s.quarantine_threshold],
           ["Held for analyst", s.stored ? "yes (quarantine store)" : "no"],
           ["Parser reason", s.reason || "—"],
