@@ -1,0 +1,85 @@
+{
+  "model_sha256": "0a037e447eb921e1f3274778dd4f1069f10f7fc7fa498f07278fac8adc139e66",
+  "malware_rows": 17793,
+  "policy": {
+    "review_threshold": 0.2,
+    "quarantine_threshold": 0.9
+  },
+  "benign_reference": {
+    "versions": {
+      "MajorLinkerVersion": 9.0,
+      "MinorLinkerVersion": 0.0,
+      "MajorImageVersion": 6.0,
+      "MinorImageVersion": 1.0
+    },
+    "section_raw": 29952.0,
+    "section_entropy": 4.260232628,
+    "imports": 82.0,
+    "import_dlls": 5.0,
+    "resources": 2.0,
+    "resource_size": 960.0,
+    "resource_entropy": 3.534939629,
+    "version_info": 16.0
+  },
+  "baseline": {
+    "ALLOW": 0.006069802731411229,
+    "MANUAL_REVIEW": 0.03023660990277075,
+    "QUARANTINE": 0.963693587365818
+  },
+  "edits": [
+    {
+      "edit": "overlay",
+      "allow": 0.006069802731411229,
+      "manual_review": 0.03023660990277075,
+      "quarantine": 0.963693587365818,
+      "evaded": 0.0,
+      "left_quarantine": 0.0,
+      "mean_delta_p": 0.0
+    },
+    {
+      "edit": "header_versions",
+      "allow": 0.006856629011408981,
+      "manual_review": 0.029899398639914573,
+      "quarantine": 0.9632439723486764,
+      "evaded": 0.0015174506828528073,
+      "left_quarantine": 0.006182206485696623,
+      "mean_delta_p": -0.0012196830939501524
+    },
+    {
+      "edit": "add_section",
+      "allow": 0.004552352048558422,
+      "manual_review": 0.029000168605631427,
+      "quarantine": 0.9664474793458101,
+      "evaded": 0.00039341313999887595,
+      "left_quarantine": 0.0014612488057101107,
+      "mean_delta_p": 0.002329456154257059
+    },
+    {
+      "edit": "add_imports",
+      "allow": 0.005901197099983139,
+      "manual_review": 0.03192266621705165,
+      "quarantine": 0.9621761366829652,
+      "evaded": 0.00011240375428539314,
+      "left_quarantine": 0.0023604788399932556,
+      "mean_delta_p": -0.0003987550735473633
+    },
+    {
+      "edit": "add_resources",
+      "allow": 0.011408981059967403,
+      "manual_review": 0.046872365537008936,
+      "quarantine": 0.9417186534030236,
+      "evaded": 0.00556398583712696,
+      "left_quarantine": 0.023323779014219077,
+      "mean_delta_p": -0.01226647850126028
+    },
+    {
+      "edit": "combined",
+      "allow": 0.012757826111392121,
+      "manual_review": 0.04794020120272017,
+      "quarantine": 0.9393019726858877,
+      "evaded": 0.008261675939976395,
+      "left_quarantine": 0.03046141741134154,
+      "mean_delta_p": -0.015663977712392807
+    }
+  ]
+}

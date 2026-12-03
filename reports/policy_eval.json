@@ -1,7 +1,7 @@
 {
   "model": {
     "name": "XGBoost",
-    "sha256": "a79fae88ba13cb31d20969e818f077cd814002a10896db5b5524af8e5bf1b2d3"
+    "sha256": "0a037e447eb921e1f3274778dd4f1069f10f7fc7fa498f07278fac8adc139e66"
   },
   "drift_stats_sha256": "367fc58e1732a60a4b8a7ef930c95867c4a52fa4ce17af277cfee559eae84dd0",
   "holdout_rows": 32461,
@@ -204,5 +204,11 @@
       "benign_quarantine": 0.002863376056722116,
       "review_load": 0.03102184159452882
     }
-  ]
+  ],
+  "modern_toolchain_coverage": {
+    "msvc14_minor_linker_ge_38": {},
+    "rows_minor_linker_38": 3,
+    "rare_below": 50,
+    "vs2022_builds_drift_flagged": true
+  }
 }

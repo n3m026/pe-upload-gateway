@@ -7,6 +7,16 @@
 2. Scores the hold-out split with the *existing* verified model, attaches drift
    flags, and tabulates ALLOW / MANUAL_REVIEW / QUARANTINE rates per class for a
    grid of thresholds -> reports/policy_eval.{md,json}.
+3. Reports modern-toolchain coverage: how many training rows carry VS2022+ linker
+   versions (MinorLinkerVersion >= 38) and whether such builds will be drift-flagged.
+
+Recalibrating for modern toolchains means retraining on a dataset that contains them
+(e.g. scripts/extract_corpus.py over recent binaries, then `pegate.ml.train --data`).
+Drift statistics are only ever computed from the dataset the model was trained on:
+`--data` must match the manifest's dataset_sha256, or calibration is refused, because
+"teaching" the drift check values the model never saw would silence the very flags
+that send unfamiliar files to review. The policy itself is untouched, so drift can
+still only raise a verdict (test_drift_only_ever_raises_severity).
 """
 
 from __future__ import annotations
@@ -22,6 +32,7 @@ from pegate.ml import artifact, drift
 from pegate.ml.dataset import DEFAULT_DATASET, clean, holdout_split, load_raw
 from pegate.policy import ALLOW, MANUAL_REVIEW, QUARANTINE, Policy
 
+MODERN_MINOR_LINKER = 38  # MSVC 14.38 = Visual Studio 2022 17.8
 REVIEW_GRID = (0.05, 0.10, 0.20, 0.30, 0.50)
 QUARANTINE_GRID = (0.80, 0.90, 0.95)
 
@@ -42,6 +53,24 @@ def evaluate(proba: np.ndarray, drifted: np.ndarray, y: np.ndarray) -> list[dict
     return rows
 
 
+def check_same_dataset(manifest: dict, data: Path) -> None:
+    trained_on, given = manifest.get("dataset_sha256"), artifact.sha256_file(data)
+    if trained_on != given:
+        raise SystemExit(f"refusing to calibrate: {data} (sha256 {given}) is not the dataset this model was "
+                         f"trained on ({trained_on}). Retrain first: python -m pegate.ml.train --data {data}")
+
+
+def toolchain_coverage(train) -> dict:
+    """Training rows per modern MSVC 14.x minor linker version, and whether VS2022 builds get drift-flagged.
+    The flag itself looks at MinorLinkerVersion alone (any linker), exactly as drift.flags does."""
+    msvc = train[(train["MajorLinkerVersion"] == 14) & (train["MinorLinkerVersion"] >= MODERN_MINOR_LINKER)]
+    counts = msvc["MinorLinkerVersion"].value_counts().sort_index()
+    n_vs2022 = int((train["MinorLinkerVersion"] == MODERN_MINOR_LINKER).sum())
+    return {"msvc14_minor_linker_ge_38": {str(int(k)): int(v) for k, v in counts.items()},
+            "rows_minor_linker_38": n_vs2022, "rare_below": drift.RARE_BELOW,
+            "vs2022_builds_drift_flagged": n_vs2022 < drift.RARE_BELOW}
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, default=DEFAULT_DATASET)
@@ -50,13 +79,14 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
 
+    model, manifest = artifact.load(args.models_dir)
+    check_same_dataset(manifest, args.data)
     df, _ = clean(load_raw(args.data))
     train_idx, test_idx = holdout_split(df, args.seed)
     stats = drift.compute_stats(df.iloc[train_idx])
     digest = drift.write_stats(stats, args.models_dir)
     print(f"drift_stats.json from {len(train_idx):,} training rows, sha256 {digest}")
-
-    model, manifest = artifact.load(args.models_dir)
+    coverage = toolchain_coverage(df.iloc[train_idx])
     test = df.iloc[test_idx]
     proba = model.predict_proba(test[list(FEATURE_COLUMNS)].astype("float64"))[:, 1]
     flag_lists = [drift.flags(row, stats) for row in test[list(FEATURE_COLUMNS)].to_dict("records")]
@@ -76,6 +106,7 @@ def main(argv=None) -> None:
                                "benign": float(drifted[y == 0].mean())},
         "holdout_drift_flags_by_feature": dict(sorted(flag_counts.items(), key=lambda kv: -kv[1])),
         "grid": evaluate(proba, drifted, y),
+        "modern_toolchain_coverage": coverage,
     }
     args.reports_dir.mkdir(exist_ok=True)
     (args.reports_dir / "policy_eval.json").write_text(json.dumps(report, indent=2))
@@ -100,6 +131,15 @@ def main(argv=None) -> None:
             f"| {g['review_threshold']:.2f} | {g['quarantine_threshold']:.2f} | {g['malware_allow']:.2%} "
             f"| {g['malware_manual_review']:.2%} | {g['malware_quarantine']:.2%} | {g['benign_allow']:.2%} "
             f"| {g['benign_manual_review']:.2%} | {g['benign_quarantine']:.2%} | {g['review_load']:.2%} |")
+    lines += [
+        "",
+        "## Modern toolchain coverage (training split)",
+        "",
+        f"Rows with MinorLinkerVersion = {MODERN_MINOR_LINKER} (VS2022): {coverage['rows_minor_linker_38']} "
+        f"(drift flag fires below {coverage['rare_below']}). VS2022 builds drift-flagged: "
+        f"**{'yes' if coverage['vs2022_builds_drift_flagged'] else 'no'}**. "
+        f"MSVC 14.x builds with minor >= {MODERN_MINOR_LINKER}: {coverage['msvc14_minor_linker_ge_38'] or 'none'}.",
+    ]
     (args.reports_dir / "policy_eval.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

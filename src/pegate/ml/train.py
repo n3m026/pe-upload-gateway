@@ -49,7 +49,7 @@ from xgboost import XGBClassifier
 from pegate.features import FEATURE_COLUMNS, TARGET
 from pegate.ml import artifact
 from pegate.ml import drift
-from pegate.ml.dataset import DEFAULT_DATASET, clean, holdout_split, load_raw, structural_groups
+from pegate.ml.dataset import DEFAULT_DATASET, TRAILING_COLUMN, clean, holdout_split, load_raw, structural_groups
 
 CV_SCORING = ("precision", "recall", "f1", "roc_auc", "average_precision")
 
@@ -240,7 +240,8 @@ def main(argv=None) -> None:
     # Same cleaning minus dedup, for the v1-style comparison row.
     numeric = raw[list(FEATURE_COLUMNS)].apply(pd.to_numeric, errors="coerce")
     label = pd.to_numeric(raw["legitimate"], errors="coerce")
-    ok = numeric.notna().all(axis=1) & label.isin([0, 1]) & raw["Unnamed: 57"].isna()
+    trailing = raw[TRAILING_COLUMN].isna() if TRAILING_COLUMN in raw else True  # absent in corpus CSVs
+    ok = numeric.notna().all(axis=1) & label.isin([0, 1]) & trailing
     raw_numeric = numeric[ok].assign(**{TARGET: (label[ok] == 0).astype(int)})
     protocols = protocol_comparison(raw_numeric, X, y, train_idx, test_idx, args.seed)
 
