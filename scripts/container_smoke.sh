@@ -42,6 +42,11 @@ expect_eq "$verdict" QUARANTINE "corrupt PE fails closed"
 sha=$(sha256sum "$TMP/bad.exe" | cut -d' ' -f1)
 expect_eq "$(exec_in stat -c '%a %u' "/app/quarantine/$sha")" "400 10001" "quarantined file mode 0400, owner uid 10001"
 
+expect_ok "no pickle-based model libraries in the image (joblib, shap, sklearn, cloudpickle)" \
+  exec_in python -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ('joblib', 'shap', 'sklearn', 'cloudpickle')))"
+expect_ok "audit log hash chain verifies (2 scans recorded)" \
+  exec_in python -c "import sys; from pegate import db; r = db.verify_chain('/app/data/scans.sqlite3'); print(r['rows'], r['head']); sys.exit(not (r['ok'] and r['rows'] >= 2))"
+
 expect_eq "$(exec_in id -u)" 10001 "runs as non-root uid 10001"
 expect_fail "root filesystem is read-only" exec_in sh -c 'touch /app/probe 2>/dev/null'
 expect_fail "models mount is read-only" exec_in sh -c 'touch /app/models/probe 2>/dev/null'
