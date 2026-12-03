@@ -25,6 +25,10 @@ status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 python -c "import sys; sys.path.insert(0, 'tests'); from pe_builder import build_pe; \
 open('$TMP/ok.exe','wb').write(build_pe(with_imports=True)); \
 open('$TMP/bad.exe','wb').write(build_pe(number_of_sections=0xFFFF))"
+# Authenticode: signed by a throwaway CA the container does not trust; then the same file patched by 1 byte.
+python -c "import sys; sys.path.insert(0, 'tests'); import authenticode_builder as b; \
+k, ca = b.make_ca(); lk, leaf = b.make_leaf(k, ca); pe = bytearray(b.sign_pe(lk, leaf, [ca])); \
+open('$TMP/signed.exe','wb').write(pe); pe[0x207] ^= 1; open('$TMP/patched.exe','wb').write(pe)"
 head -c 34000000 /dev/zero > "$TMP/big.bin"
 
 expect_eq "$(status "$BASE/healthz")" 200 "healthz"
@@ -39,13 +43,20 @@ expect_ok "real scan through worker pool ($verdict)" sh -c "echo '$verdict' | gr
 verdict=$(curl -fsS -X POST "$BASE/scan?filename=bad.exe" -H "X-API-Key: $KEY" --data-binary @"$TMP/bad.exe" \
   | python -c "import sys, json; print(json.load(sys.stdin)['verdict'])")
 expect_eq "$verdict" QUARANTINE "corrupt PE fails closed"
+
+status=$(curl -fsS -X POST "$BASE/scan?filename=signed.exe" -H "X-API-Key: $KEY" --data-binary @"$TMP/signed.exe" \
+  | python -c "import sys, json; print(json.load(sys.stdin)['signature']['status'])")
+expect_eq "$status" untrusted "Authenticode verified in-container (intact, untrusted test root)"
+verdict=$(curl -fsS -X POST "$BASE/scan?filename=patched.exe" -H "X-API-Key: $KEY" --data-binary @"$TMP/patched.exe" \
+  | python -c "import sys, json; d = json.load(sys.stdin); print(d['verdict'], d['signature']['status'])")
+expect_eq "$verdict" "QUARANTINE tampered" "signed file patched after signing is quarantined"
 sha=$(sha256sum "$TMP/bad.exe" | cut -d' ' -f1)
 expect_eq "$(exec_in stat -c '%a %u' "/app/quarantine/$sha")" "400 10001" "quarantined file mode 0400, owner uid 10001"
 
 expect_ok "no pickle-based model libraries in the image (joblib, shap, sklearn, cloudpickle)" \
   exec_in python -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ('joblib', 'shap', 'sklearn', 'cloudpickle')))"
-expect_ok "audit log hash chain verifies (2 scans recorded)" \
-  exec_in python -c "import sys; from pegate import db; r = db.verify_chain('/app/data/scans.sqlite3'); print(r['rows'], r['head']); sys.exit(not (r['ok'] and r['rows'] >= 2))"
+expect_ok "audit log hash chain verifies (4 scans recorded)" \
+  exec_in python -c "import sys; from pegate import db; r = db.verify_chain('/app/data/scans.sqlite3'); print(r['rows'], r['head']); sys.exit(not (r['ok'] and r['rows'] >= 4))"
 
 expect_eq "$(exec_in id -u)" 10001 "runs as non-root uid 10001"
 expect_fail "root filesystem is read-only" exec_in sh -c 'touch /app/probe 2>/dev/null'
