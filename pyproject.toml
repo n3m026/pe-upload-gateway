@@ -16,6 +16,9 @@ dependencies = [
     "pefile==2024.8.26",
     "fastapi==0.165.0",
     "uvicorn==0.55.0",
+    "cryptography==51.0.0",
+    "asn1crypto==1.5.1",
+    "mscerts==2026.11.17",
 ]
 
 [project.optional-dependencies]

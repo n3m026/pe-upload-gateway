@@ -7,7 +7,7 @@ import hashlib
 import time
 from pathlib import Path
 
-from pegate import extractor
+from pegate import authenticode, extractor
 from pegate.explain import Explainer
 from pegate.ml import artifact, drift
 
@@ -27,6 +27,9 @@ class Scanner:
         t0 = time.perf_counter()
         features = (extractor.extract_isolated(data, self.timeout) if self.isolated
                     else extractor.extract(data))
+        # Signature parsing is attacker-controlled ASN.1, so it runs in the isolated worker too.
+        signature = (extractor.extract_isolated(data, self.timeout, target=authenticode.inspect) if self.isolated
+                     else authenticode.inspect(data))
         t1 = time.perf_counter()
         result = self.explainer.explain(features, top_k)
         flags = drift.flags(features, self.drift_stats)
@@ -38,6 +41,7 @@ class Scanner:
             **result,
             "drift_detected": bool(flags),
             "drift_flags": flags,
+            "signature": signature,
             "features": features,
             "timing_ms": {"extract": (t1 - t0) * 1000, "model_and_shap": (t2 - t1) * 1000},
         }
